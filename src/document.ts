@@ -9,7 +9,6 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import * as EditJson from "./_edit-json";
-import * as EditYaml from "./_edit-yaml";
 import * as File from "./_file";
 import * as Json from "./_json";
 import type { FormatOf, WithRequired } from "./_types";
@@ -230,18 +229,29 @@ const keyOf = (label: string): string =>
     Result.getOrElse(() => label)
   );
 
-const edit = (path: string, text: string, before: Json.JsonObject, after: Json.JsonObject) => {
+const edit = Effect.fnUntraced(function* (
+  path: string,
+  text: string,
+  before: Json.JsonObject,
+  after: Json.JsonObject
+) {
   const newline = text.includes("\r\n") ? "\r\n" : "\n";
   const source = text.replaceAll("\r\n", "\n");
 
   if (text === "") {
-    return isYaml(path)
-      ? Yaml.stringify(after)
-      : Result.map(stringify(after, "  "), (value) => `${value}\n`);
+    return yield* isYaml(path)
+      ? Effect.fromResult(Yaml.stringify(after))
+      : stringify(after, "  ").pipe(
+          Result.map((value) => `${value}\n`),
+          Effect.fromResult
+        );
   }
 
   if (isYaml(path)) {
-    return Result.succeed(EditYaml.editYaml(source, { after, before }).replaceAll("\n", newline));
+    // oxlint-disable-next-line typescript/promise-function-async -- Effect code has no async functions; Effect.promise takes this promise.
+    const { editYaml } = yield* Effect.promise(() => import("./_edit-yaml"));
+
+    return editYaml(source, { after, before }).replaceAll("\n", newline);
   }
 
   const failures: Schema.SchemaError[] = [];
@@ -270,33 +280,37 @@ const edit = (path: string, text: string, before: Json.JsonObject, after: Json.J
 
   const [failure] = failures;
 
-  return failure === undefined
-    ? Result.succeed(rendered.replaceAll("\n", newline))
-    : Result.fail(failure);
-};
+  if (failure !== undefined) {
+    return yield* failure;
+  }
+
+  return rendered.replaceAll("\n", newline);
+});
 
 /** The new text, if it says the same as the value. */
-const render = (path: string, text: string, after: Json.JsonObject) =>
-  Result.gen(function* () {
-    const { input } = yield* parse(path, text === "" ? "{}" : text);
-    const original = Json.isRecord(input) ? input : {};
+const render = Effect.fnUntraced(function* (path: string, text: string, after: Json.JsonObject) {
+  const { input } = yield* Effect.fromResult(parse(path, text === "" ? "{}" : text));
+  const original = Json.isRecord(input) ? input : {};
 
-    if (tooDeep(original) || !Schema.is(Json.JsonObject)(original)) {
-      return yield* Result.fail(Errors.UnsafeWrite.make({ path }));
-    }
+  if (tooDeep(original) || !Schema.is(Json.JsonObject)(original)) {
+    return yield* Errors.UnsafeWrite.make({ path });
+  }
 
-    if (text !== "" && Json.isSameJson(original, after)) {
-      return text;
-    }
+  if (text !== "" && Json.isSameJson(original, after)) {
+    return text;
+  }
 
-    const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
-    const rendered = bom + (yield* edit(path, text.slice(bom.length), original, after));
-    const written = yield* parse(path, rendered);
+  const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const edited = yield* edit(path, text.slice(bom.length), original, after);
+  const rendered = bom + edited;
+  const written = yield* Effect.fromResult(parse(path, rendered));
 
-    return yield* Equal.equals(written.input, after)
-      ? Result.succeed(rendered)
-      : Result.fail(Errors.UnsafeWrite.make({ path }));
-  });
+  if (!Equal.equals(written.input, after)) {
+    return yield* Errors.UnsafeWrite.make({ path });
+  }
+
+  return rendered;
+});
 
 /**
  * Checks the value and writes it into the text that was read. The new text is parsed again before
@@ -310,9 +324,10 @@ export const write = Effect.fnUntraced(function* <
   Format extends Errors.DocumentFormat,
 >(document: Document<Value, Format>, schema: Schema.Codec<SchemaValue>) {
   const { path, text, value } = document;
+  const unsafeWrite = Errors.UnsafeWrite.make({ path });
 
   if (tooDeep(value)) {
-    return yield* Errors.UnsafeWrite.make({ path });
+    return yield* unsafeWrite;
   }
 
   const after = yield* Schema.encodeEffect(schema)(value).pipe(
@@ -322,10 +337,7 @@ export const write = Effect.fnUntraced(function* <
     Effect.mapError(invalidContent(path))
   );
 
-  const rendered = yield* render(path, text, after).pipe(
-    Result.mapError(() => Errors.UnsafeWrite.make({ path })),
-    Effect.fromResult
-  );
+  const rendered = yield* render(path, text, after).pipe(Effect.mapError(() => unsafeWrite));
 
   yield* File.save(path, text === "" ? undefined : text, rendered);
 

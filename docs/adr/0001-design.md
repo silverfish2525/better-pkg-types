@@ -17,7 +17,7 @@ Status: accepted, 2026-12-27.
 
 ### 1. The platform comes from the caller
 
-Files go through `FileSystem` and `Path`. Both services are unstable in Effect, so our functions are marked `@stability unstable`, and the package stays on 0.x until they are stable. The package works on each platform that has these layers. Besides the `effect` peer, the only dependency is `yaml`, which lets edits keep YAML comments.
+Files go through `FileSystem` and `Path`. Both services are unstable in Effect, so our functions are marked `@stability unstable`, and the package stays on 0.x until they are stable. The package works on each platform that has these layers. Besides the `effect` peer, the only dependency is `yaml`, which lets edits keep YAML comments. `yaml` is loaded only when an existing YAML file is changed.
 
 ### 2. Content is checked, not asserted
 
