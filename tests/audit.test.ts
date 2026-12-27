@@ -1,5 +1,5 @@
 import { NodeServices } from "@effect/platform-node";
-import { assert, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -260,8 +260,10 @@ it.effect("refuses NUL in Git keys and values", () =>
   })
 );
 
-test("refuses a hostile version without backtracking", () => {
-  const hostile = `0.0.0-0.${"--.".repeat(20_000)}!`;
+describe("versions", () => {
+  it("refuses a hostile version without backtracking", () => {
+    const hostile = `0.0.0-0.${"--.".repeat(20_000)}!`;
 
-  assert.isFalse(Schema.is(Pkg.Version)(hostile));
+    assert.isFalse(Schema.is(Pkg.Version)(hostile));
+  });
 });
