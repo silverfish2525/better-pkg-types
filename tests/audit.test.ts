@@ -259,3 +259,9 @@ it.effect("refuses NUL in Git keys and values", () =>
     assert.propertyVal(badKey, "_tag", "InvalidGitKey");
   })
 );
+
+test("refuses a hostile version without backtracking", () => {
+  const hostile = `0.0.0-0.${"--.".repeat(20_000)}!`;
+
+  assert.isFalse(Schema.is(Pkg.Version)(hostile));
+});
