@@ -111,6 +111,7 @@ const entryFields = {
     Schema.Record(Schema.String, Schema.Record(Schema.String, Strings))
   ),
   typings: Schema.optionalKey(Schema.String),
+  jsdelivr: Schema.optionalKey(Schema.String),
   unpkg: Schema.optionalKey(Schema.String),
 };
 
@@ -121,6 +122,10 @@ const entryFields = {
  */
 export const PackageJsonFields = Schema.Struct({
   ...entryFields,
+  $schema: Schema.optionalKey(Schema.String),
+  config: Schema.optionalKey(JsonMap),
+  directories: Schema.optionalKey(StringMap),
+  gypfile: Schema.optionalKey(Schema.Boolean),
   author: Schema.optionalKey(Person),
   bugs: Schema.optionalKey(
     Schema.Union([

@@ -1,11 +1,12 @@
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Function from "effect/Function";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 
+import { applyDataLast } from "./_data-last";
+import type { DataLastArguments } from "./_data-last";
 import * as File from "./_file";
 import * as GitConfigText from "./_git-config-text";
 import * as Search from "./_search";
@@ -76,71 +77,66 @@ export const parseGitConfig = (
     }),
   });
 
-function lookupValues<const Key extends string>(
-  config: GitConfig,
-  key: Key
-): GitKeyResult<Key, readonly (string | true)[]>;
-function lookupValues(
+const lookupValues = (
   config: GitConfig,
   key: string
-): Result.Result<readonly (string | true)[], Errors.InvalidGitKey> {
-  return Result.map(parseKey(key), (parsed) =>
+): Result.Result<readonly (string | true)[], Errors.InvalidGitKey> =>
+  Result.map(parseKey(key), (parsed) =>
     config.entries.filter((entry) => entry.key === keyOf(parsed)).map(({ value }) => value)
   );
-}
 
-function lookupValue<const Key extends string>(
-  config: GitConfig,
-  key: Key
-): GitKeyResult<Key, Option.Option<string | true>>;
-function lookupValue(
+const lookupValue = (
   config: GitConfig,
   key: string
-): Result.Result<Option.Option<string | true>, Errors.InvalidGitKey> {
-  return Result.map(getGitConfigValues(config, key), Array.last);
-}
+): Result.Result<Option.Option<string | true>, Errors.InvalidGitKey> =>
+  Result.map(lookupValues(config, key), Array.last);
 
 /**
  * All values of a key, in the order of the file. A key without a value gives an empty list.
  *
  * @group git config
  */
-export const getGitConfigValues: {
-  <const Key extends string>(
-    key: Key
-  ): (config: GitConfig) => GitKeyResult<Key, readonly (string | true)[]>;
-  <const Key extends string>(
-    config: GitConfig,
-    key: Key
-  ): GitKeyResult<Key, readonly (string | true)[]>;
-} = Function.dual(2, lookupValues);
+export function getGitConfigValues<const Key extends string>(
+  key: Key
+): (config: GitConfig) => GitKeyResult<Key, readonly (string | true)[]>;
+export function getGitConfigValues<const Key extends string>(
+  config: GitConfig,
+  key: Key
+): GitKeyResult<Key, readonly (string | true)[]>;
+export function getGitConfigValues(
+  ...args: DataLastArguments<GitConfig, [key: string]>
+):
+  | Result.Result<readonly (string | true)[], Errors.InvalidGitKey>
+  | ((config: GitConfig) => Result.Result<readonly (string | true)[], Errors.InvalidGitKey>) {
+  return applyDataLast(args, 1, lookupValues);
+}
 
 /**
  * The value that git uses for a key: the last one.
  *
  * @group git config
  */
-export const getGitConfigValue: {
-  <const Key extends string>(
-    key: Key
-  ): (config: GitConfig) => GitKeyResult<Key, Option.Option<string | true>>;
-  <const Key extends string>(
-    config: GitConfig,
-    key: Key
-  ): GitKeyResult<Key, Option.Option<string | true>>;
-} = Function.dual(2, lookupValue);
-
-function replaceValues<const Key extends string>(
+export function getGitConfigValue<const Key extends string>(
+  key: Key
+): (config: GitConfig) => GitKeyResult<Key, Option.Option<string | true>>;
+export function getGitConfigValue<const Key extends string>(
   config: GitConfig,
-  key: Key,
-  values: readonly string[]
-): GitKeyResult<Key, GitConfig, Errors.InvalidSyntax | Errors.UnsafeWrite>;
-function replaceValues(
+  key: Key
+): GitKeyResult<Key, Option.Option<string | true>>;
+export function getGitConfigValue(
+  ...args: DataLastArguments<GitConfig, [key: string]>
+):
+  | Result.Result<Option.Option<string | true>, Errors.InvalidGitKey>
+  | ((config: GitConfig) => Result.Result<Option.Option<string | true>, Errors.InvalidGitKey>) {
+  return applyDataLast(args, 1, lookupValue);
+}
+
+const replaceValues = (
   config: GitConfig,
   key: string,
   values: readonly string[]
-): Result.Result<GitConfig, Errors.InvalidGitKey | Errors.InvalidSyntax | Errors.UnsafeWrite> {
-  return Result.gen(function* () {
+): Result.Result<GitConfig, Errors.InvalidGitKey | Errors.InvalidSyntax | Errors.UnsafeWrite> =>
+  Result.gen(function* () {
     const { path, text } = config;
     const parsed = yield* parseKey(key);
 
@@ -164,7 +160,6 @@ function replaceValues(
       ? Result.succeed({ ...changed, source: config.source })
       : Result.fail(Errors.UnsafeWrite.make({ path }));
   });
-}
 
 /**
  * Gives a key exactly these values, and leaves the other lines as they are. An empty list removes
@@ -172,17 +167,27 @@ function replaceValues(
  *
  * @group git config
  */
-export const setGitConfigValues: {
-  <const Key extends string>(
-    key: Key,
-    values: readonly string[]
-  ): (config: GitConfig) => GitKeyResult<Key, GitConfig, Errors.InvalidSyntax | Errors.UnsafeWrite>;
-  <const Key extends string>(
-    config: GitConfig,
-    key: Key,
-    values: readonly string[]
-  ): GitKeyResult<Key, GitConfig, Errors.InvalidSyntax | Errors.UnsafeWrite>;
-} = Function.dual(3, replaceValues);
+export function setGitConfigValues<const Key extends string>(
+  key: Key,
+  values: readonly string[]
+): (config: GitConfig) => GitKeyResult<Key, GitConfig, Errors.InvalidSyntax | Errors.UnsafeWrite>;
+export function setGitConfigValues<const Key extends string>(
+  config: GitConfig,
+  key: Key,
+  values: readonly string[]
+): GitKeyResult<Key, GitConfig, Errors.InvalidSyntax | Errors.UnsafeWrite>;
+export function setGitConfigValues(
+  ...args: DataLastArguments<GitConfig, [key: string, values: readonly string[]]>
+):
+  | Result.Result<GitConfig, Errors.InvalidGitKey | Errors.InvalidSyntax | Errors.UnsafeWrite>
+  | ((
+      config: GitConfig
+    ) => Result.Result<
+      GitConfig,
+      Errors.InvalidGitKey | Errors.InvalidSyntax | Errors.UnsafeWrite
+    >) {
+  return applyDataLast(args, 2, replaceValues);
+}
 
 const readTrimmed = Effect.fnUntraced(function* (path: string) {
   const fileSystem = yield* FileSystem.FileSystem;

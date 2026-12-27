@@ -45,6 +45,8 @@ type ResolveError =
 const pathOptions = [
   "baseUrl",
   "declarationDir",
+  "generateCpuProfile",
+  "generateTrace",
   "outDir",
   "outFile",
   "rootDir",
@@ -115,8 +117,8 @@ const mergeJsonObjects = (base: Json.JsonObject, own: Json.JsonObject): Json.Jso
 });
 
 const mergeWatchOptions = (base: TsconfigJson, own: TsconfigJson) => {
-  const inherited = base["watchOptions"];
-  const options = own["watchOptions"];
+  const inherited = base.watchOptions;
+  const options = own.watchOptions;
 
   return Json.isJsonObject(inherited) && Json.isJsonObject(options)
     ? { watchOptions: mergeJsonObjects(inherited, options) }

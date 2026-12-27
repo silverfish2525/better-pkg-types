@@ -147,3 +147,31 @@ export class DuplicatePackage extends Schema.TaggedError<
     return `Workspace package "${this.packageName}" appears in ${this.paths.join(" and ")}.`;
   }
 }
+
+/**
+ * A catalog has no range for this package.
+ *
+ * @group errors
+ */
+export class MissingCatalogEntry extends Schema.TaggedError<
+  MissingCatalogEntry,
+  { readonly brand: unique symbol }
+>()("MissingCatalogEntry", { catalog: Schema.String, packageName: Schema.String }) {
+  public override get message(): string {
+    return `Catalog "${this.catalog}" has no entry for "${this.packageName}".`;
+  }
+}
+
+/**
+ * A package version is missing or cannot be bumped.
+ *
+ * @group errors
+ */
+export class InvalidVersion extends Schema.TaggedError<
+  InvalidVersion,
+  { readonly brand: unique symbol }
+>()("InvalidVersion", { reason: Schema.String }) {
+  public override get message(): string {
+    return this.reason;
+  }
+}

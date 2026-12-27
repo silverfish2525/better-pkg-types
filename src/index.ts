@@ -1,3 +1,11 @@
+export { readCatalogs, resolveCatalogRange } from "./catalog";
+
+export type { Catalogs } from "./catalog";
+
+export { bumpVersion } from "./version";
+
+export type { VersionBump, VersionRelease } from "./version";
+
 export type { WorkspaceDefinition, WorkspaceManager } from "./_workspace-definition";
 
 export type { WorkspaceGraph } from "./_workspace-graph";
@@ -19,6 +27,8 @@ export {
   InvalidContent,
   InvalidGitKey,
   InvalidSyntax,
+  InvalidVersion,
+  MissingCatalogEntry,
   UnsafeWrite,
   WorkspaceCycle,
 } from "./errors";

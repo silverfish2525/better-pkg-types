@@ -16,3 +16,7 @@ All notable changes to this project will be documented in this file.
 - Read and edit repeated Git config values.
 - Keep comments, indentation, line endings and byte order marks when editing files.
 - Detect changes made by another writer before saving.
+
+- Type more package and TypeScript config fields, including watch options and compiler profiling paths.
+- Read pnpm, Bun and Yarn dependency catalogs and resolve catalog ranges.
+- Bump package versions with npm-style release and prerelease rules.

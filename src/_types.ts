@@ -300,3 +300,80 @@ export type CheckedTsconfig<Value> = {
     ? CheckedCompilerOptions<Value[Key]>
     : Value[Key];
 };
+
+export type CatalogRangeResult<Range extends string> =
+  IsConstant<Range> extends true
+    ? Range extends `catalog:${string}`
+      ? Result.Result<string, Errors.MissingCatalogEntry>
+      : Result.Result<Range>
+    : Result.Result<string, Errors.MissingCatalogEntry>;
+
+interface NextDigit {
+  "0": "1";
+  "1": "2";
+  "2": "3";
+  "3": "4";
+  "4": "5";
+  "5": "6";
+  "6": "7";
+  "7": "8";
+  "8": "9";
+  "9": "0";
+}
+
+type ReverseDigits<
+  Text extends string,
+  Reversed extends string = "",
+> = Text extends `${infer First extends Digit}${infer Rest}`
+  ? ReverseDigits<Rest, `${First}${Reversed}`>
+  : Reversed;
+
+type Carry<Reversed extends string> = Reversed extends `${infer Head extends Digit}${infer Rest}`
+  ? Head extends "9"
+    ? `0${Carry<Rest>}`
+    : `${NextDigit[Head]}${Rest}`
+  : "1";
+
+type Increment<Text extends string> = ReverseDigits<Carry<ReverseDigits<Text>>>;
+
+type StableVersion = `${number}.${number}.${number}`;
+
+type BumpedStable<
+  Text extends string,
+  Release extends string,
+> = Text extends `${infer Major}.${infer Minor}.${infer Patch}`
+  ? HasOnly<Major, Digit> extends true
+    ? HasOnly<Minor, Digit> extends true
+      ? HasOnly<Patch, Digit> extends true
+        ? BumpedComponents<Major, Minor, Patch, Release>
+        : never
+      : never
+    : never
+  : never;
+
+type BumpedComponents<
+  Major extends string,
+  Minor extends string,
+  Patch extends string,
+  Release extends string,
+> = Release extends "Major"
+  ? `${Increment<Major>}.0.0`
+  : Release extends "Minor"
+    ? `${Major}.${Increment<Minor>}.0`
+    : `${Major}.${Minor}.${Increment<Patch>}`;
+
+type ExactBump<Text, Release extends string> = [Release] extends [Single<Release>]
+  ? [Release] extends ["Major" | "Minor" | "Patch"]
+    ? [Text] extends [StableVersion]
+      ? [Text] extends [Single<Text>]
+        ? IsConstant<Extract<Text, string>> extends true
+          ? BumpedStable<Extract<Text, string>, Release>
+          : never
+        : never
+      : never
+    : never
+  : never;
+
+export type BumpedVersion<Text, Release extends string> = [ExactBump<Text, Release>] extends [never]
+  ? import("./package-json").Version
+  : ExactBump<Text, Release>;

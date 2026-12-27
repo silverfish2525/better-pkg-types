@@ -43,6 +43,10 @@ const chooseKnownTarget = (input: string): "ESNext" | "es2022" =>
 const chooseUnknownTarget = (input: string): "ESNext" | "es2099" =>
   input === "next" ? "ESNext" : "es2099";
 
+const chooseVersion = (name: string): "1.9.9" | "2.99.0" => (name === "first" ? "1.9.9" : "2.99.0");
+
+const chooseRelease = (name: string): "Major" | "Minor" => (name === "major" ? "Major" : "Minor");
+
 describe("public types", () => {
   it("infers the package and schema types", () => {
     expectTypeOf<PackageJson["name"]>().toEqualTypeOf<string | undefined>();
@@ -260,6 +264,24 @@ describe("public types", () => {
 
     expectTypeOf(legacy.value.compilerOptions.target).toEqualTypeOf<"ES3">();
     expectTypeOf(legacyNode.value.compilerOptions.moduleResolution).toEqualTypeOf<"Node10">();
+  });
+
+  it("keeps version and catalog results wide when the inputs can vary", () => {
+    const versionUnion = Pkg.bumpVersion({ version: chooseVersion("first") }, "Minor");
+    const releaseUnion = Pkg.bumpVersion({ version: "1.9.9" }, chooseRelease("major"));
+    const prerelease = Pkg.bumpVersion({ version: "1.2.3-beta.1" }, "Patch");
+
+    const range = Pkg.resolveCatalogRange(
+      { default: {}, named: {} },
+      { name: "pkg", range: choosePath("catalog:") }
+    );
+
+    expectTypeOf<
+      Extract<typeof versionUnion, Result.Success<unknown, unknown>>["success"]["version"]
+    >().toEqualTypeOf<Version>();
+    expectTypeOf(releaseUnion).toEqualTypeOf<typeof versionUnion>();
+    expectTypeOf(prerelease).toEqualTypeOf<typeof versionUnion>();
+    expectTypeOf(range).toEqualTypeOf<Result.Result<string, Pkg.MissingCatalogEntry>>();
   });
 
   it("only requires dependency keys that are single literals", () => {

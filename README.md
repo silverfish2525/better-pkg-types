@@ -63,6 +63,16 @@ const dependency = await run(
 console.log(dependency.version);
 ```
 
+Tool fields such as `prettier`, `jest` and `eslintConfig` remain JSON. Extend `PackageJsonFields` to check a field you use.
+
+```js
+const CustomPackage = Pkg.PackageJsonFields.mapFields((fields) => ({
+  ...fields,
+  deployRegion: Schema.String,
+}));
+const { deployRegion } = await run(Pkg.readPackageAs(CustomPackage));
+```
+
 ## Find files and the workspace root
 
 ```js
@@ -124,6 +134,8 @@ await run(Pkg.writeGitConfig(changed));
 | `findFurthestFile` | Finds the matching file furthest up the directory tree. |
 | `findLockfile` | Finds the nearest supported lockfile. |
 | `findWorkspace` | Finds the workspace directory and the marker that identifies it. |
+| `readCatalogs` | Reads pnpm, Bun or Yarn workspace dependency catalogs. |
+| `resolveCatalogRange` | Resolves a catalog reference to a range for the named dependency. |
 | `readWorkspace` | Reads the nearest workspace definition that contains the start directory. |
 | `readWorkspacePackages` | Reads member manifests with the root package first, then by path. |
 | `readWorkspaceGraph` | Lists direct links between named members and computes their dependency order. |
@@ -133,6 +145,7 @@ await run(Pkg.writeGitConfig(changed));
 | `readPackageAs` | Reads a package file with a schema you supply. |
 | `writePackage` | Checks and saves a package document and returns it with the new text. |
 | `updatePackage` | Reads, changes and returns the saved package document. |
+| `bumpVersion` | Returns the package with its next npm-style version. |
 | `addDependency` | Adds or moves a production, development, optional or peer dependency. |
 | `removeDependency` | Removes a dependency from one list or from all lists. |
 | `sortPackage` | Sorts package fields and dependency and script names. |
@@ -165,6 +178,8 @@ Only single field names in a literal tuple narrow the result of `require`. Use `
 | `InvalidSyntax` | The parser cannot read the file. |
 | `InvalidContent` | A value fails schema validation or a required field is missing. |
 | `UnsafeWrite` | The edit cannot preserve the requested value, exceeds 100 levels or includes a NUL in a Git value. |
+| `MissingCatalogEntry` | A catalog has no range for the named dependency. |
+| `InvalidVersion` | A package version is missing or cannot be bumped. |
 | `DuplicatePackage` | Two workspace packages declare the same name. |
 | `WorkspaceCycle` | The graph has a dependency cycle. Appears in `graph.order`. |
 | `CircularExtends` | A TypeScript config extends itself, directly or through other files. |

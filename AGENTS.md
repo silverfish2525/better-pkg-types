@@ -27,6 +27,8 @@ Docs are local at `node_modules/vite-plus/docs` or online at <https://viteplus.d
 | `src/document.ts`, `src/_edit-json.ts`, `src/_edit-yaml.ts` | reads, checks and writes a file. Every reader and writer uses it |
 | `src/package-json.ts`, `src/package.ts` | the `package.json` schema, and its functions |
 | `src/dependencies.ts`, `src/sort-package.ts`, `src/_sort.ts` | dependency edits and package field ordering |
+| `src/catalog.ts` | workspace dependency catalogs and range resolution |
+| `src/version.ts` | npm-style package version bumps |
 | `src/workspace.ts`, `src/_workspace-*.ts` | workspace definitions, package discovery and dependency graphs |
 | `src/tsconfig-json.ts`, `src/tsconfig.ts`, `src/resolve-tsconfig.ts` | TypeScript config schema, file I/O and inheritance |
 | `src/git-config.ts`, `src/_git-config-text.ts` | Git config parsing, editing and file I/O |

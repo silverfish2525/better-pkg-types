@@ -1,6 +1,7 @@
-import * as Function from "effect/Function";
 import * as Record from "effect/Record";
 
+import { applyDataLast } from "./_data-last";
+import type { DataLastArguments } from "./_data-last";
 import { setPackageField, sortByName } from "./_sort";
 import type { AddedDependency } from "./_types";
 import type { PackageJson } from "./package-json";
@@ -70,10 +71,20 @@ const removeFrom = (
  *
  * @group package.json
  */
-export const addDependency: {
-  <const Options extends AddOptions>(options: Options): (value: PackageJson) => AddResult<Options>;
-  <const Options extends AddOptions>(value: PackageJson, options: Options): AddResult<Options>;
-} = Function.dual(2, (value: PackageJson, { name, range, type = "Prod" }: AddOptions) => {
+export function addDependency<const Options extends AddOptions>(
+  options: Options
+): (value: PackageJson) => AddResult<Options>;
+export function addDependency<const Options extends AddOptions>(
+  value: PackageJson,
+  options: Options
+): AddResult<Options>;
+export function addDependency(
+  ...args: DataLastArguments<PackageJson, [options: AddOptions]>
+): PackageJson | ((value: PackageJson) => PackageJson) {
+  return applyDataLast(args, 1, add);
+}
+
+const add = (value: PackageJson, { name, range, type = "Prod" }: AddOptions): PackageJson => {
   const field = fields[type];
 
   let base = value;
@@ -110,7 +121,7 @@ export const addDependency: {
   return Record.isEmptyRecord(entry)
     ? removeFrom(next, "peerDependenciesMeta", name)
     : { ...next, peerDependenciesMeta: sortByName({ ...meta, [name]: entry }) };
-});
+};
 
 /**
  * Removes a dependency from the selected list or from all lists when no type is supplied.
@@ -118,10 +129,15 @@ export const addDependency: {
  *
  * @group package.json
  */
-export const removeDependency: {
-  (options: RemoveOptions): (value: PackageJson) => PackageJson;
-  (value: PackageJson, options: RemoveOptions): PackageJson;
-} = Function.dual(2, (value: PackageJson, { name, type }: RemoveOptions) => {
+export function removeDependency(options: RemoveOptions): (value: PackageJson) => PackageJson;
+export function removeDependency(value: PackageJson, options: RemoveOptions): PackageJson;
+export function removeDependency(
+  ...args: DataLastArguments<PackageJson, [options: RemoveOptions]>
+): PackageJson | ((value: PackageJson) => PackageJson) {
+  return applyDataLast(args, 1, remove);
+}
+
+const remove = (value: PackageJson, { name, type }: RemoveOptions): PackageJson => {
   if (type === undefined) {
     let next = value;
 
@@ -135,4 +151,4 @@ export const removeDependency: {
   const next = removeFrom(value, fields[type], name);
 
   return fields[type] === fields.Peer ? removeFrom(next, "peerDependenciesMeta", name) : next;
-});
+};

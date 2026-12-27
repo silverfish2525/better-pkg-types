@@ -60,6 +60,8 @@ A type parameter connects an input with an output. A literal type is never wrong
 
 TypeScript config writers check literal compiler option choices against known compiler values, ignoring case, and readers keep returning wide strings so future compiler values can round-trip.
 
+The overloaded dependency and Git helpers dispatch by argument count through a typed helper. This lets the compiler check their implementations, which `Function.dual`'s broad function constraints would allow to return unrelated values.
+
 ### 9. Git config uses its own parser
 
 The parser follows Git's quoting, escaping, continuation and repeated-key rules. It was checked against Git 2.54 on 1500 random files. It does not follow `include`.
@@ -81,6 +83,12 @@ Workspace definitions use the nearest ancestor that contains the nearest package
 The graph combines the four dependency lists. A dependency name matching a workspace package creates a link regardless of its range. Only the `workspace:` protocol can point to another workspace package by alias or relative path. The order puts dependencies first using Effect Graph, with nodes and links added in string order. Self-dependencies are ignored.
 
 Dependency edits move packages between the production, development and optional lists. Peer dependencies have their own list and metadata. The edited lists are sorted by name. A new field is inserted before the first documented field that follows it in the package field order.
+
+### 13. Catalogs and version bumps
+
+Catalogs use the config for the workspace manager. The empty catalog name and `default` select the default catalog, and named references trim whitespace around the name. In Bun manifests, workspace catalog fields take precedence over the corresponding top-level fields. Catalog lookup is pure and leaves non-catalog ranges unchanged.
+
+Version bumps use npm's release rules and return a new package value. Effect SemVer handles parsing and release arithmetic. A concrete three-component version and a stable release operation retain the new version as a literal type.
 
 ## Mapping from pkg-types
 

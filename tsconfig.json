@@ -40,7 +40,8 @@
           "effect/Graph",
           "effect/PathFilter",
           "effect/Path",
-          "effect/PlatformError"
+          "effect/PlatformError",
+          "effect/SemVer"
         ],
         "ignoreEffectWarningsInTscExitCode": false,
         "namespaceImportPackages": ["effect"]
