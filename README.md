@@ -2,7 +2,7 @@
 
 Find, check and edit package manifests, TypeScript configs and Git configs with Effect.
 
-Status: 0.x, not published yet.
+Status: 0.x. The API can change in a minor version, because Effect marks its file system modules as unstable.
 
 ## Install
 
