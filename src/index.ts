@@ -3,6 +3,7 @@ export type { Document } from "./document";
 export {
   CircularExtends,
   DocumentFormat,
+  FileChanged,
   FileNotFound,
   InvalidContent,
   InvalidGitKey,

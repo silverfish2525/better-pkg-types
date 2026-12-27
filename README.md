@@ -95,36 +95,41 @@ await run(Pkg.writeGitConfig(changed));
 | `makePackage` | Creates a document for a new package file. |
 | `readPackage` | Checks documented package fields and can require named fields. |
 | `readPackageAs` | Reads a package file with a schema you supply. |
-| `writePackage` | Checks and saves a package document. |
-| `updatePackage` | Reads, changes and saves a package document. |
+| `writePackage` | Checks and saves a package document and returns it with the new text. |
+| `updatePackage` | Reads, changes and returns the saved package document. |
 | `sortPackage` | Sorts package fields and dependency and script names. |
 | `makeTsconfig` | Creates a document for a new TypeScript config. |
 | `readTsconfig` | Checks documented TypeScript config fields and can require named fields. |
 | `readTsconfigAs` | Reads a TypeScript config with a schema you supply. |
-| `writeTsconfig` | Checks and saves a TypeScript config document. |
-| `updateTsconfig` | Reads, changes and saves a TypeScript config document. |
-| `resolveTsconfig` | Follows `extends` and returns the merged config and its source files. |
+| `writeTsconfig` | Checks and saves a TypeScript config and returns it with the new text. |
+| `updateTsconfig` | Reads, changes and returns the saved TypeScript config. |
+| `resolveTsconfig` | Merges inherited configs, resolves reference paths and lists each file once, most general first. |
 | `findGitConfig` | Finds the Git config for the current repository. |
 | `parseGitConfig` | Parses Git config text. |
 | `readGitConfig` | Finds and reads the Git config. |
 | `getGitConfigValue` | Returns the last value of a Git key. |
 | `getGitConfigValues` | Returns all values of a Git key in file order. |
 | `setGitConfigValues` | Replaces a Git key’s values in the document. |
-| `writeGitConfig` | Saves the Git config document. |
+| `writeGitConfig` | Saves the Git config and returns it with `source` set to the saved text. |
 
 Searches return `Option.none()` when there is no match.
 
+Use the document returned by a write or update for the next edit. Git edits change `text` and keep the original `source` until you save. Writers check for intervening changes just before saving. Another process can still write between the check and the save.
+
+Only single field names in a literal tuple narrow the result of `require`. Use `as const` when storing the list in a variable. Package versions and the version in `packageManager` must follow SemVer 2.0.0.
+
 ## Errors
 
-| Error             | When it happens                                                      |
-| ----------------- | -------------------------------------------------------------------- |
-| `FileNotFound`    | A reader cannot find a required file.                                |
-| `InvalidSyntax`   | The parser cannot read the file.                                     |
-| `InvalidContent`  | A value fails schema validation or a required field is missing.      |
-| `UnsafeWrite`     | The edited text cannot be saved with the requested value.            |
+| Error | When it happens |
+| --- | --- |
+| `FileNotFound` | A reader cannot find a required file. |
+| `FileChanged` | The file changed, disappeared or already exists for a new document. Read it again and repeat the edit. |
+| `InvalidSyntax` | The parser cannot read the file. |
+| `InvalidContent` | A value fails schema validation or a required field is missing. |
+| `UnsafeWrite` | The edit cannot preserve the requested value, exceeds 100 levels or includes a NUL in a Git value. |
 | `CircularExtends` | A TypeScript config extends itself, directly or through other files. |
-| `InvalidGitKey`   | A Git key has the wrong form.                                        |
-| `PlatformError`   | A filesystem operation fails.                                        |
-| `BadArgument`     | The platform rejects an argument, such as an invalid file URL.       |
+| `InvalidGitKey` | A Git key has the wrong form. |
+| `PlatformError` | A filesystem operation fails. |
+| `BadArgument` | The platform rejects an argument, such as an invalid file URL. |
 
 [Design](docs/adr/0001-design.md) · [Credits](CREDITS.md)

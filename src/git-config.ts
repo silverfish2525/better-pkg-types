@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 
+import * as File from "./_file";
 import * as GitConfigText from "./_git-config-text";
 import * as Search from "./_search";
 import type { GitKeyResult } from "./_types";
@@ -32,6 +33,7 @@ export interface GitConfigEntry {
 export interface GitConfig {
   readonly entries: readonly GitConfigEntry[];
   readonly path: string;
+  readonly source: string;
   readonly text: string;
 }
 
@@ -69,6 +71,7 @@ export const parseGitConfig = (
     onSuccess: ({ entries }) => ({
       entries: entries.map((entry) => ({ key: keyOf(entry), value: entry.value })),
       path,
+      source: text,
       text,
     }),
   });
@@ -141,6 +144,10 @@ function replaceValues(
     const { path, text } = config;
     const parsed = yield* parseKey(key);
 
+    if (values.some((value) => value.includes("\0"))) {
+      return yield* Result.fail(Errors.UnsafeWrite.make({ path }));
+    }
+
     const layout = yield* Result.mapError(GitConfigText.parseText(text), invalidSyntax(path));
 
     const changed = yield* parseGitConfig(
@@ -154,7 +161,7 @@ function replaceValues(
       written.map(({ value }) => value),
       values
     )
-      ? Result.succeed(changed)
+      ? Result.succeed({ ...changed, source: config.source })
       : Result.fail(Errors.UnsafeWrite.make({ path }));
   });
 }
@@ -235,8 +242,7 @@ export const readGitConfig = Effect.fn("readGitConfig")(function* (
     Errors.FileNotFound.make({ from: String(options.from ?? "."), names: [".git"] })
   );
 
-  const fileSystem = yield* FileSystem.FileSystem;
-  const text = yield* fileSystem.readFileString(path);
+  const text = yield* File.readText(path);
 
   return yield* Effect.fromResult(parseGitConfig(text, path));
 });
@@ -247,8 +253,8 @@ export const readGitConfig = Effect.fn("readGitConfig")(function* (
  * @group git config
  * @stability unstable
  */
-export const writeGitConfig = Effect.fn("writeGitConfig")(function* ({ path, text }: GitConfig) {
-  const fileSystem = yield* FileSystem.FileSystem;
+export const writeGitConfig = Effect.fn("writeGitConfig")(function* (config: GitConfig) {
+  yield* File.save(config.path, config.source, config.text);
 
-  return yield* fileSystem.writeFileString(path, text);
+  return { ...config, source: config.text };
 });

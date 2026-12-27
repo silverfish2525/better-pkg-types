@@ -29,6 +29,8 @@ import type {
   updatePackage,
 } from "../src/index";
 
+const chooseField = (name: string): "name" | "version" => (name === "name" ? "name" : "version");
+
 const choosePath = (path: string): string => path;
 
 const chooseKey = (key: string): "core.name" | "core" => (key === "core" ? "core" : "core.name");
@@ -53,7 +55,7 @@ describe("public types", () => {
     expectTypeOf<Effect.Error<ReturnType<typeof readPackage>>>().toEqualTypeOf<ReadError>();
 
     expectTypeOf<Effect.Error<ReturnType<typeof updatePackage>>>().toEqualTypeOf<
-      ReadError | UnsafeWrite
+      ReadError | Pkg.FileChanged | UnsafeWrite
     >();
 
     const Name = Schema.Struct({ name: Schema.String });
@@ -71,9 +73,32 @@ describe("public types", () => {
     expectTypeOf<Value["version"]>().toEqualTypeOf<Version | undefined>();
 
     expectTypeOf<"unknownField">().not.toExtend<
-      NonNullable<
-        Pkg.ReadPackageOptions<keyof typeof Pkg.PackageJsonFields.Type>["require"]
-      >[number]
+      NonNullable<Pkg.ReadPackageOptions["require"]>[number]
+    >();
+
+    const fields = ["name", "version"] as const;
+    const fixed = readPackage({ require: fields });
+
+    expectTypeOf<Effect.Success<typeof fixed>["value"]["version"]>().toEqualTypeOf<Version>();
+
+    const dynamic: ("name" | "version")[] = [];
+    const wide = readPackage({ require: dynamic });
+
+    expectTypeOf<Effect.Success<typeof wide>["value"]["name"]>().toEqualTypeOf<
+      string | undefined
+    >();
+
+    const mixed = readPackage({ require: [chooseField("name"), "private"] });
+
+    expectTypeOf<Effect.Success<typeof mixed>["value"]["name"]>().toEqualTypeOf<
+      string | undefined
+    >();
+    expectTypeOf<Effect.Success<typeof mixed>["value"]["private"]>().toEqualTypeOf<boolean>();
+
+    const empty = readPackage({ require: [] });
+
+    expectTypeOf<Effect.Success<typeof empty>["value"]["name"]>().toEqualTypeOf<
+      string | undefined
     >();
 
     const single = findNearestFile(["package.json"]);
@@ -109,7 +134,7 @@ describe("public types", () => {
   });
 
   it("tracks errors for literal, union, template and wide Git keys", () => {
-    const config: GitConfig = { path: "config", text: "", entries: [] };
+    const config: GitConfig = { path: "config", source: "", text: "", entries: [] };
     const wide = choosePath("core.name");
     const template: `remote.${string}.url` = `remote.${wide}.url`;
     const union = chooseKey(wide);

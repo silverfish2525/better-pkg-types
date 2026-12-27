@@ -38,7 +38,7 @@ Docs are local at `node_modules/vite-plus/docs` or online at <https://viteplus.d
 - **Never write a decoded value.** Decoding a struct moves the known keys to the front. Write the parsed input.
 - **Never lose user text:** a write changes only what changed, and is parsed again before it is saved.
 - **Files go through `FileSystem` and `Path`.** No `node:` import in `src/`. The caller provides the platform layer.
-- **No cache and no module state.** A caller that wants a cache uses `Effect.cached` or `Cache`.
+- **No cache across calls and no shared mutable state.** A single resolution can reuse completed layers. A caller that wants a cache uses `Effect.cached` or `Cache`.
 - **Every failure is a tagged error; a search without a result is `Option.none()`.**
 - **Fix the code before you disable a lint rule.** A disable needs a reason next to it.
 - Conventional Commits.

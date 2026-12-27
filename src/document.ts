@@ -1,17 +1,18 @@
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Json5 from "effect/encoding/Json5";
 import * as Jsonc from "effect/encoding/Jsonc";
 import * as Yaml from "effect/encoding/Yaml";
 import * as Equal from "effect/Equal";
-import * as FileSystem from "effect/FileSystem";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import * as EditJson from "./_edit-json";
 import * as EditYaml from "./_edit-yaml";
+import * as File from "./_file";
 import * as Json from "./_json";
-import type { FormatOf, WithRequired } from "./_types";
+import type { CertainFields, FormatOf, WithRequired } from "./_types";
 import * as Errors from "./errors";
 
 /**
@@ -28,7 +29,7 @@ export interface Document<Value, Format extends Errors.DocumentFormat = Errors.D
   readonly value: Value;
 }
 
-const JsonText = Schema.fromJsonString(Schema.Json);
+const JsonText = Schema.fromJsonString(Schema.Unknown);
 
 const isYaml = (path: string): boolean => /\.ya?ml$/u.test(path);
 
@@ -58,21 +59,74 @@ const parse = (
   { readonly format: Errors.DocumentFormat; readonly input: unknown },
   Errors.InvalidSyntax
 > => {
-  const format = formatOf(path, text);
+  const content = text.replace(/^\uFEFF/u, "");
+  const format = formatOf(path, content);
 
-  return Result.mapBoth(parsers[format](text), {
+  const parsed = Result.try({
+    try: () => parsers[format](content),
+    catch: () =>
+      Errors.InvalidSyntax.make({ format, path, reason: "The file is nested too deeply." }),
+  });
+
+  if (Result.isFailure(parsed)) {
+    return Result.fail(parsed.failure);
+  }
+
+  return Result.mapBoth(parsed.success, {
     onFailure: ({ message }) => Errors.InvalidSyntax.make({ format, path, reason: message }),
     onSuccess: (input) => ({ format, input }),
   });
 };
 
+const tooDeep = (root: Json.JsonObject | readonly unknown[], limit = 100): boolean => {
+  const stack = [{ value: root, depth: 0 }];
+
+  for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
+    const { value, depth } = item;
+
+    if (depth >= limit) {
+      return true;
+    }
+
+    const children = Json.isJsonObject(value) ? Record.values<string, Schema.Json>(value) : value;
+
+    for (const child of children) {
+      if (Array.isArray(child) || Json.isJsonObject(child)) {
+        stack.push({ value: child, depth: depth + 1 });
+      }
+    }
+  }
+
+  return false;
+};
+
 const parseFile = Effect.fnUntraced(function* (path: string) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const text = yield* fileSystem.readFileString(path);
+  const text = yield* File.readText(path);
   const parsed = yield* Effect.fromResult(parse(path, text));
+
+  if (
+    parsed.format !== "Yaml" &&
+    (Array.isArray(parsed.input) || Json.isJsonObject(parsed.input)) &&
+    tooDeep(parsed.input, 4096)
+  ) {
+    return yield* Errors.InvalidSyntax.make({
+      path,
+      format: parsed.format,
+      reason: "The file is nested too deeply.",
+    });
+  }
 
   return { ...parsed, text };
 });
+
+const handleDepth = (path: string, format: Errors.DocumentFormat) =>
+  Effect.catchDefect((defect) =>
+    defect instanceof RangeError
+      ? Effect.fail(
+          Errors.InvalidSyntax.make({ path, format, reason: "The file is nested too deeply." })
+        )
+      : Effect.die(defect)
+  );
 
 const invalidContent =
   (path: string) =>
@@ -88,11 +142,11 @@ export const readAs = Effect.fnUntraced(function* <S extends Schema.Constraint>(
   path: string,
   schema: S
 ) {
-  const { input } = yield* parseFile(path);
+  const { format, input } = yield* parseFile(path);
 
-  return yield* Schema.decodeUnknownEffect(schema, { errors: "all" })(input).pipe(
-    Effect.mapError(invalidContent(path))
-  );
+  return yield* Effect.suspend(() =>
+    Schema.decodeUnknownEffect(schema, { errors: "all" })(input)
+  ).pipe(Effect.mapError(invalidContent(path)), handleDepth(path, format));
 });
 
 /**
@@ -104,11 +158,14 @@ export const readAs = Effect.fnUntraced(function* <S extends Schema.Constraint>(
 export const read = Effect.fnUntraced(function* <Value>(path: string, schema: Schema.Codec<Value>) {
   const { format, input, text } = yield* parseFile(path);
 
-  const value = yield* Schema.decodeUnknownEffect(schema, { errors: "all" })(input).pipe(
+  const value = yield* Effect.suspend(() =>
+    Schema.decodeUnknownEffect(schema, { errors: "all" })(input)
+  ).pipe(
     Effect.mapBoth({
       onFailure: invalidContent(path),
       onSuccess: (decoded) => (Schema.is(schema)(input) ? input : decoded),
-    })
+    }),
+    handleDepth(path, format)
   );
 
   const document: Document<Value> = { format, path, text, value };
@@ -118,20 +175,28 @@ export const read = Effect.fnUntraced(function* <Value>(path: string, schema: Sc
 
 /** Checks that the value has these fields. Their types are then no longer optional. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Internal validation always receives both arguments.
-export const requireFields = <Value extends object, const Key extends keyof Value & string>(
+export const requireFields = <
+  Value extends object,
+  const Keys extends readonly (keyof Value & string)[],
+>(
   document: Document<Value>,
-  keys: readonly Key[]
-): Result.Result<Document<WithRequired<Value, Key>>, Errors.InvalidContent> => {
+  keys: Keys | undefined
+): Result.Result<
+  Document<WithRequired<Value, CertainFields<Keys> & keyof Value>>,
+  Errors.InvalidContent
+> => {
   const { path, value } = document;
 
-  const hasFields = (candidate: Value): candidate is WithRequired<Value, Key> =>
-    keys.every((key) => candidate[key] !== undefined);
+  const hasFields = (
+    candidate: Value
+  ): candidate is WithRequired<Value, CertainFields<Keys> & keyof Value> =>
+    (keys ?? []).every((key) => candidate[key] !== undefined);
 
   if (hasFields(value)) {
     return Result.succeed({ ...document, value });
   }
 
-  const missing = keys.filter((key) => value[key] === undefined);
+  const missing = (keys ?? []).filter((key) => value[key] === undefined);
 
   return Result.fail(
     Errors.InvalidContent.make({
@@ -213,11 +278,16 @@ const render = (path: string, text: string, after: Json.JsonObject) =>
     const { input } = yield* parse(path, text === "" ? "{}" : text);
     const before = Json.isJsonObject(input) ? input : {};
 
+    if (tooDeep(before)) {
+      return yield* Result.fail(Errors.UnsafeWrite.make({ path }));
+    }
+
     if (text !== "" && Json.isSameJson(before, after)) {
       return text;
     }
 
-    const rendered = yield* edit(path, text, before, after);
+    const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+    const rendered = bom + (yield* edit(path, text.slice(bom.length), before, after));
     const written = yield* parse(path, rendered);
 
     return yield* Equal.equals(written.input, after)
@@ -231,11 +301,15 @@ const render = (path: string, text: string, after: Json.JsonObject) =>
  *
  * @stability unstable
  */
-export const write = Effect.fnUntraced(function* <Value>(
-  { path, text, value }: Document<Value>,
+export const write = Effect.fnUntraced(function* <Value extends Json.JsonObject>(
+  document: Document<Value>,
   schema: Schema.Codec<Value>
 ) {
-  const fileSystem = yield* FileSystem.FileSystem;
+  const { path, text, value } = document;
+
+  if (tooDeep(value)) {
+    return yield* Errors.UnsafeWrite.make({ path });
+  }
 
   const after = yield* Schema.encodeEffect(schema)(value).pipe(
     // The value itself is written: the encoded copy has the key order of the schema.
@@ -249,5 +323,7 @@ export const write = Effect.fnUntraced(function* <Value>(
     Effect.fromResult
   );
 
-  return yield* fileSystem.writeFileString(path, rendered);
+  yield* File.save(path, text === "" ? undefined : text, rendered);
+
+  return { ...document, text: rendered };
 });

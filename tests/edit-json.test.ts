@@ -53,6 +53,10 @@ it.effect.prop(
       assert.strictEqual(unchanged, text);
       assert.deepStrictEqual(parsed, after);
 
+      for (const { id } of before) {
+        assert.isAtMost(output.split(`// id-${id}-end`).length, 2);
+      }
+
       for (const { id } of kept) {
         assert.include(output, `// id-${id}-end`);
       }
@@ -181,5 +185,19 @@ it.effect("replaces null array and object values and keeps their comments", () =
 
     assert.deepStrictEqual(parsed, after);
     assert.include(written, "/* here */");
+  })
+);
+
+it.effect("does not copy inline comments into separators", () =>
+  Effect.sync(() => {
+    const before = { name: "a", version: "1.0.0" };
+
+    const output = editJson(
+      '{"name":"a", /* v */ "version":"1.0.0"}',
+      { before, after: { ...before, private: true } },
+      options("")
+    );
+
+    assert.strictEqual(output.split("/* v */").length, 2);
   })
 );
