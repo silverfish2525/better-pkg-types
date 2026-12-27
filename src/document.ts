@@ -301,10 +301,11 @@ const render = (path: string, text: string, after: Json.JsonObject) =>
  *
  * @stability unstable
  */
-export const write = Effect.fnUntraced(function* <Value extends Json.JsonObject>(
-  document: Document<Value>,
-  schema: Schema.Codec<Value>
-) {
+export const write = Effect.fnUntraced(function* <
+  SchemaValue extends Json.JsonObject,
+  Value extends SchemaValue,
+  Format extends Errors.DocumentFormat,
+>(document: Document<Value, Format>, schema: Schema.Codec<SchemaValue>) {
   const { path, text, value } = document;
 
   if (tooDeep(value)) {

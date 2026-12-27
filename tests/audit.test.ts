@@ -1,12 +1,83 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as Pkg from "../src/index";
 import { writeFixture } from "./fixtures";
 
+const readOptionalPackage = (from: string) =>
+  Pkg.readPackage({ from }).pipe(
+    Effect.asSome,
+    Effect.catchTag("FileNotFound", () => Effect.succeedNone)
+  );
+
 it.layer(NodeServices.layer)("file edits", (suite) => {
+  suite.effect("#292 reads fresh package and TypeScript config contents after an edit", () =>
+    Effect.gen(function* () {
+      const { root, fs, path } = yield* writeFixture({
+        "package.json": '{"name":"before"}',
+        "tsconfig.json": '{"files":["before.ts"]}',
+      });
+
+      yield* Pkg.readPackage({ from: root });
+      yield* Pkg.readTsconfig({ from: root });
+      yield* fs.writeFileString(path.join(root, "package.json"), '{"name":"after"}');
+      yield* fs.writeFileString(path.join(root, "tsconfig.json"), '{"files":["after.ts"]}');
+
+      const pkg = yield* Pkg.readPackage({ from: root });
+      const tsconfig = yield* Pkg.readTsconfig({ from: root });
+
+      assert.strictEqual(pkg.value.name, "after");
+      assert.deepStrictEqual(tsconfig.value.files, ["after.ts"]);
+    })
+  );
+
+  suite.effect("#295 accepts trailing commas in package and TypeScript JSONC", () =>
+    Effect.gen(function* () {
+      const { root } = yield* writeFixture({
+        "package.json": '// manifest\n{"name":"pkg",}',
+        "tsconfig.json": '// config\n{"compilerOptions":{"strict":true,},}',
+      });
+
+      const pkg = yield* Pkg.readPackage({ from: root });
+      const tsconfig = yield* Pkg.readTsconfig({ from: root });
+
+      assert.strictEqual(pkg.value.name, "pkg");
+      assert.isTrue(tsconfig.value.compilerOptions?.strict);
+    })
+  );
+
+  suite.effect("#297 finds Git config from a relative directory without a package manifest", () =>
+    Effect.gen(function* () {
+      const { root, path } = yield* writeFixture({
+        "repo/.git/config": "[core]\nrepositoryformatversion = 0\n",
+      });
+
+      const config = yield* Pkg.findGitConfig({
+        from: path.relative(path.resolve("."), path.join(root, "repo")),
+      });
+
+      assert.deepStrictEqual(config, Option.some(path.join(root, "repo/.git/config")));
+    })
+  );
+
+  suite.effect("can catch a missing package by tag and still report syntax errors", () =>
+    Effect.gen(function* () {
+      const { root, path } = yield* writeFixture({
+        "node_modules/missing/file": "",
+        "node_modules/bad/package.json": "{",
+      });
+
+      const missing = yield* readOptionalPackage(path.join(root, "node_modules/missing"));
+      const syntax = yield* Effect.flip(readOptionalPackage(path.join(root, "node_modules/bad")));
+
+      assert.deepStrictEqual(missing, Option.none());
+      assert.propertyVal(syntax, "_tag", "InvalidSyntax");
+    })
+  );
+
   suite.effect("refuses stale documents and returns reusable snapshots", () =>
     Effect.gen(function* () {
       const { root, fs, path } = yield* writeFixture({ "package.json": "{}" });

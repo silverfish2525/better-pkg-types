@@ -2,8 +2,9 @@ import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 
 import * as Search from "./_search";
-import type { FormatOf } from "./_types";
+import type { CheckedTsconfig, FormatOf } from "./_types";
 import * as Document from "./document";
+import type { DocumentFormat } from "./errors";
 import { TsconfigJson } from "./tsconfig-json";
 import type { TsconfigFields } from "./tsconfig-json";
 
@@ -56,10 +57,11 @@ export const readTsconfigAs = Effect.fn("readTsconfigAs")(function* <S extends S
  * @group tsconfig.json
  * @stability unstable
  */
-export const writeTsconfig = Effect.fn("writeTsconfig")(function* (
-  document: Document.Document<TsconfigJson>
-) {
-  return yield* Document.write(document, TsconfigJson);
+export const writeTsconfig = Effect.fn("writeTsconfig")(function* <
+  const Value extends TsconfigJson,
+  const Format extends DocumentFormat,
+>(document: Document.Document<Value & CheckedTsconfig<NoInfer<Value>>, Format>) {
+  return yield* Document.write<TsconfigJson, Value, Format>(document, TsconfigJson);
 });
 
 /**
@@ -68,13 +70,17 @@ export const writeTsconfig = Effect.fn("writeTsconfig")(function* (
  * @group tsconfig.json
  * @stability unstable
  */
-export const updateTsconfig = Effect.fn("updateTsconfig")(function* (
-  change: (value: TsconfigJson) => TsconfigJson,
+export const updateTsconfig = Effect.fn("updateTsconfig")(function* <
+  const Value extends TsconfigJson,
+>(
+  change: (value: TsconfigJson) => Value & CheckedTsconfig<NoInfer<Value>>,
   options: Search.FindOptions = {}
 ) {
   const document = yield* readTsconfig(options);
 
-  return yield* writeTsconfig({ ...document, value: change(document.value) });
+  const value: Value = change(document.value);
+
+  return yield* Document.write({ ...document, value }, TsconfigJson);
 });
 
 /**
@@ -85,5 +91,5 @@ export const updateTsconfig = Effect.fn("updateTsconfig")(function* (
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- The path and value have no natural data-last order.
 export const makeTsconfig = <const Path extends string, const Value extends TsconfigJson>(
   path: Path,
-  value: Value
+  value: Value & CheckedTsconfig<NoInfer<Value>>
 ): Document.Document<Value, FormatOf<Path>> => Document.make(path, value);

@@ -142,6 +142,18 @@ const denied = statError("PermissionDenied");
 it.layer(Layer.merge(FileSystem.layerNoop({ stat: () => Effect.fail(denied) }), Path.layer))(
   "permissions",
   (suite) => {
+    suite.effect("catching FileNotFound leaves a package permission error intact", () =>
+      Effect.gen(function* () {
+        const failure = yield* readPackage({ from: "/secret" }).pipe(
+          Effect.asSome,
+          Effect.catchTag("FileNotFound", () => Effect.succeedNone),
+          Effect.flip
+        );
+
+        assert.deepStrictEqual(failure, denied);
+      })
+    );
+
     suite.effect("reports denied permissions as a PlatformError", () =>
       Effect.gen(function* () {
         const error = yield* Effect.flip(findNearestFile(["marker"], { from: "/secret" }));

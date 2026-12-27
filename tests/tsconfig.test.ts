@@ -58,6 +58,24 @@ it.layer(NodeServices.layer)("tsconfig", (suite) => {
     })
   );
 
+  suite.effect("round-trips compiler choices introduced by a newer TypeScript", () =>
+    Effect.gen(function* () {
+      const { root } = yield* writeFixture({
+        "tsconfig.json": '{"compilerOptions":{"target":"es2099","lib":["es2099"]}}',
+      });
+
+      const document = yield* readTsconfig({ from: root });
+      const saved = yield* writeTsconfig(document);
+
+      const updated = yield* updateTsconfig((value) => ({ ...value, compileOnSave: true }), {
+        from: root,
+      });
+
+      assert.deepStrictEqual(saved.value, document.value);
+      assert.deepStrictEqual(updated.value.compilerOptions, { target: "es2099", lib: ["es2099"] });
+    })
+  );
+
   suite.effect("updates and writes the nearest tsconfig", () =>
     Effect.gen(function* () {
       const { root, path, fs } = yield* writeFixture({ "tsconfig.json": '{"extra":4}' });

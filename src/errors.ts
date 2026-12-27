@@ -119,3 +119,35 @@ export class FileChanged extends Schema.TaggedError<
     return `"${this.path}" changed after it was read, so nothing was written. Fix: read it again and repeat the change.`;
   }
 }
+
+/**
+ * A chain of workspace dependencies leads back to its first package.
+ *
+ * @group errors
+ */
+export class WorkspaceCycle extends Schema.TaggedError<
+  WorkspaceCycle,
+  { readonly brand: unique symbol }
+>()("WorkspaceCycle", { names: Schema.Array(Schema.String) }) {
+  public override get message(): string {
+    return `Cyclic workspace dependencies: ${this.names.join(" -> ")}`;
+  }
+}
+
+/**
+ * Two workspace packages declare the same name.
+ *
+ * @group errors
+ */
+export class DuplicatePackage extends Schema.TaggedError<
+  DuplicatePackage,
+  { readonly brand: unique symbol }
+>()("DuplicatePackage", { packageName: Schema.String, paths: Schema.Array(Schema.String) }) {
+  public override get name(): string {
+    return this.packageName;
+  }
+
+  public override get message(): string {
+    return `Workspace package "${this.name}" appears in ${this.paths.join(" and ")}.`;
+  }
+}
