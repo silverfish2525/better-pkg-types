@@ -1,0 +1,56 @@
+name: Bug report
+description: Report a bug in better-pkg-types
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug report.
+
+        **Security bugs:** please use [private security advisories](https://github.com/silverfish2525/better-pkg-types/security/advisories/new) instead — do NOT file publicly.
+
+  - type: input
+    id: version
+    attributes:
+      label: better-pkg-types version
+      description: The version in your package.json, and the version of `effect`.
+      placeholder: e.g. better-pkg-types 0.1.0, effect 4.2.2
+    validations:
+      required: true
+
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      placeholder: e.g. 26.15.1
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Smallest possible code snippet that reproduces the bug. Ideally a runnable link (StackBlitz / CodeSandbox / gist).
+      render: js
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: The file that causes the problem, the platform, anything else.

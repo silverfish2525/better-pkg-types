@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/schema.json",
+  "compilerOptions": {
+    "target": "ESNext",
+    "lib": ["ESNext", "DOM"],
+    "moduleDetection": "force",
+    "module": "esnext",
+    "types": [],
+    "strict": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "exactOptionalPropertyTypes": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUncheckedIndexedAccess": true,
+    "noUncheckedSideEffectImports": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "noErrorTruncation": true,
+    "skipLibCheck": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "@effect/vitest",
+          "@effect/platform-node",
+          "effect/ByteSize",
+          "better-pkg-types",
+          "effect/encoding/Json5",
+          "effect/encoding/Jsonc",
+          "effect/encoding/Yaml",
+          "effect/FileSystem",
+          "effect/Path",
+          "effect/PlatformError"
+        ],
+        "ignoreEffectWarningsInTscExitCode": false,
+        "namespaceImportPackages": ["effect"]
+      }
+    ]
+  },
+  "include": ["src", "tests", "vite.config.ts"]
+}

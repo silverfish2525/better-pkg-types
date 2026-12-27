@@ -1,0 +1,16 @@
+.idea
+node_modules
+*.log
+.DS_Store
+coverage
+dist
+types
+.conf*
+*vitest-temp*
+.eslintcache
+.agents/*
+!.agents/traits/
+.pi/
+.vite-inspect
+.vite-cache
+.vp/

@@ -1,0 +1,85 @@
+{
+  "name": "better-pkg-types",
+  "version": "0.1.0",
+  "description": "Find, read, check and edit package.json, tsconfig.json and git config with Effect. Edits keep comments.",
+  "keywords": [
+    "effect",
+    "effect-ts",
+    "git-config",
+    "json5",
+    "jsonc",
+    "lockfile",
+    "monorepo",
+    "package-json",
+    "schema",
+    "tsconfig",
+    "typescript",
+    "workspace",
+    "yaml"
+  ],
+  "homepage": "https://github.com/silverfish2525/better-pkg-types#readme",
+  "bugs": {
+    "url": "https://github.com/silverfish2525/better-pkg-types/issues"
+  },
+  "license": "MIT",
+  "author": "silverfish2525",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/silverfish2525/better-pkg-types.git"
+  },
+  "files": [
+    "CREDITS.md",
+    "SECURITY.md",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "check": "vp check --deny-warnings",
+    "dev": "vp test",
+    "fix": "vp lint --fix && vp fmt",
+    "knip": "knip --treat-config-hints-as-errors && knip --strict --treat-config-hints-as-errors",
+    "prepack": "vp pack",
+    "prepare": "vp config --no-agent && effect-tsgo patch --no-typescript --oxlint --tsrs --skip-missing",
+    "test": "vp run check && vp run knip && vp test run --coverage"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/core": "0.18.5",
+    "@effect/platform-node": "4.2.2",
+    "@effect/tsgo": "0.80.0",
+    "@effect/vitest": "4.2.2",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "effect": "4.2.2",
+    "knip": "6.58.0",
+    "publint": "0.3.25",
+    "vite-plus": "1.12.0"
+  },
+  "peerDependencies": {
+    "effect": "^4.2.2"
+  },
+  "devEngines": {
+    "runtime": [
+      {
+        "name": "node",
+        "version": "26.15.1"
+      }
+    ]
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "packageManager": "pnpm@12.30.1"
+}
