@@ -30,8 +30,8 @@ jobs:
 
       - name: The changelog has notes for this tag
         run: |
-          awk -v tag="$GITHUB_REF_NAME" '$1 == "##" { found = $2 == tag; next } found { sub("^### " tag " ", "### "); print }' CHANGELOG.md > notes.md
-          grep -q '[^[:space:]]' notes.md
+          awk -v tag="$GITHUB_REF_NAME" '$1 == "##" { found = $2 == tag; next } found { sub("^### " tag " ", "### "); print }' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"
 
       - name: The changelog marks this version as released
         run: |
