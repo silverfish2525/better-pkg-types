@@ -6,12 +6,13 @@ export const JsonObject = Schema.Record(Schema.String, Schema.Json);
 
 export type JsonObject = typeof JsonObject.Type;
 
-export const isJsonObject = (value: unknown): value is JsonObject => Predicate.isObject(value);
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Predicate.isObject(value);
 
 export const isJsonArray = (value: Schema.Json | undefined): value is Schema.JsonArray =>
   Predicate.isObjectOrArray(value) && !Predicate.isObject(value);
 
-const isKnownJsonObject = (value: Schema.Json | undefined): value is JsonObject =>
+export const isJsonObject = (value: Schema.Json | undefined): value is JsonObject =>
   Predicate.isObject(value);
 
 /** `Json` has its own object type, from which `Record.keys` cannot infer. */
@@ -28,7 +29,7 @@ export const isSameJson = (
     );
   }
 
-  if (isKnownJsonObject(left) && isKnownJsonObject(right)) {
+  if (isJsonObject(left) && isJsonObject(right)) {
     const keys = keysOf(left);
 
     return (

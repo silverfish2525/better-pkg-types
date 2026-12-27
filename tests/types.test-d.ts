@@ -5,6 +5,8 @@ import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expectTypeOf, it } from "vite-plus/test";
 
+import type { JsonObject } from "../src/_json";
+import { isRecord } from "../src/_json";
 import {
   findNearestFile,
   getGitConfigValue,
@@ -28,6 +30,23 @@ import type {
   Version,
   updatePackage,
 } from "../src/index";
+
+interface OptionalLib {
+  readonly lib?: readonly ["bogus"];
+}
+
+interface HiddenDependencyType {
+  readonly name: "x";
+  readonly range: "1";
+}
+
+type Repeat10<Text extends string> =
+  `${Text}${Text}${Text}${Text}${Text}${Text}${Text}${Text}${Text}${Text}`;
+
+type LongGitKey = `core.${Repeat10<Repeat10<Repeat10<"x">>>}`;
+
+const mixedGitKey = (key: string): "bad" | `x.${string}` =>
+  key.startsWith("x.") ? `x.${key.slice(2)}` : "bad";
 
 const chooseField = (name: string): "name" | "version" => (name === "name" ? "name" : "version");
 
@@ -119,9 +138,7 @@ describe("public types", () => {
       Option.Option<`${string}package.json`>
     >();
     expectTypeOf<Effect.Success<typeof nested>>().toEqualTypeOf<Option.Option<string>>();
-    expectTypeOf<Effect.Success<typeof union>>().toEqualTypeOf<
-      Option.Option<`${string}package.json` | `${string}tsconfig.json`>
-    >();
+    expectTypeOf<Effect.Success<typeof union>>().toEqualTypeOf<Option.Option<string>>();
   });
 
   it("infers new document formats and preserves the type of a sorted package", () => {
@@ -284,23 +301,95 @@ describe("public types", () => {
     expectTypeOf(range).toEqualTypeOf<Result.Result<string, Pkg.MissingCatalogEntry>>();
   });
 
+  it("does not claim unknown object entries contain JSON", () => {
+    expectTypeOf(isRecord).guards.not.toExtend<JsonObject>();
+  });
+
+  it("keeps structural reader options, search names and mixed Git keys wide", () => {
+    const pkgOptions: Pkg.ReadPackageOptions = { from: "." };
+    const cfgOptions: Pkg.ReadTsconfigOptions = { from: "." };
+    const pkg = Pkg.readPackage(pkgOptions);
+    const cfg = Pkg.readTsconfig(cfgOptions);
+
+    expectTypeOf<Effect.Success<typeof pkg>["value"]["name"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<Effect.Success<typeof cfg>["value"]["files"]>().toEqualTypeOf<
+      readonly string[] | undefined
+    >();
+    expectTypeOf<Effect.Success<typeof cfg>["format"]>().toEqualTypeOf<"Json" | "Jsonc">();
+
+    // @ts-expect-error A required tuple type needs an actual options argument.
+    const absent = Pkg.readPackage<{ readonly require: readonly ["name"] }>();
+
+    // @ts-expect-error An explicit options type cannot supply the missing require property.
+    const omitted = Pkg.readTsconfig<{ readonly require: readonly ["files"] }>({ from: "." });
+
+    expectTypeOf(absent).toExtend<Effect.Effect<unknown, unknown, unknown>>();
+    expectTypeOf(omitted).toExtend<Effect.Effect<unknown, unknown, unknown>>();
+
+    const found = findNearestFile([
+      `sub${choosePath("/../")}package.json` as const,
+      "a\\b",
+      ".",
+      "..",
+    ]);
+
+    expectTypeOf<Effect.Success<typeof found>>().toEqualTypeOf<Option.Option<string>>();
+
+    const lookup = getGitConfigValue(mixedGitKey("x.b"));
+
+    expectTypeOf<Result.Result<Option.Option<string | true>, InvalidGitKey>>().toExtend<
+      ReturnType<typeof lookup>
+    >();
+    expectTypeOf<ReturnType<typeof getGitConfigValue<LongGitKey>>>().toExtend<
+      Result.Result<Option.Option<string | true>, InvalidGitKey>
+    >();
+  });
+
+  it("checks optional lib tuples and keeps constructed document metadata", () => {
+    const options: OptionalLib = { lib: ["bogus"] };
+
+    // @ts-expect-error Optional lib tuples still reject invalid entries.
+    Pkg.makeTsconfig("tsconfig.json", { compilerOptions: options });
+
+    const pkg = Pkg.makePackage("demo.json", { name: "demo" });
+    const cfg = Pkg.makeTsconfig("tsconfig.json", {});
+
+    expectTypeOf(pkg.path).toEqualTypeOf<"demo.json">();
+    expectTypeOf(pkg.text).toEqualTypeOf<"">();
+    expectTypeOf(cfg.path).toEqualTypeOf<"tsconfig.json">();
+    expectTypeOf(cfg.text).toEqualTypeOf<"">();
+    expectTypeOf<
+      Effect.Success<ReturnType<typeof Pkg.writePackage<typeof pkg.value, "Json">>>["value"]["name"]
+    >().toEqualTypeOf<"demo">();
+
+    const update = Pkg.updatePackage(() => ({ name: "updated" }));
+
+    expectTypeOf<Effect.Success<typeof update>["value"]["name"]>().toEqualTypeOf<"updated">();
+  });
+
+  it("does not promise production dependencies for a structurally hidden type", () => {
+    const dev = { name: "x", range: "1", type: "Dev" } as const;
+    const hidden: HiddenDependencyType = dev;
+    const edited = Pkg.addDependency({}, hidden);
+
+    expectTypeOf(edited).toEqualTypeOf<PackageJson>();
+  });
+
   it("only requires dependency keys that are single literals", () => {
-    const prod = Pkg.addDependency({}, { name: "pkg", range: "^1" });
+    const prod = Pkg.addDependency({}, { name: "pkg", range: "^1", type: "Prod" });
 
     expectTypeOf(prod.dependencies.pkg).toEqualTypeOf<"^1">();
 
     const peer = Pkg.addDependency({ name: "@scope/pkg", range: "^2", type: "OptionalPeer" })({});
 
     expectTypeOf(peer.peerDependencies["@scope/pkg"]).toEqualTypeOf<"^2">();
-    expectTypeOf(peer.peerDependenciesMeta).toEqualTypeOf<
-      NonNullable<PackageJson["peerDependenciesMeta"]>
-    >();
+    expectTypeOf(peer.peerDependenciesMeta["@scope/pkg"].optional).toEqualTypeOf<true>();
 
     const union = Pkg.addDependency({}, { name: chooseField("name"), range: "^1", type: "Dev" });
 
     expectTypeOf(union.devDependencies["name"]).toEqualTypeOf<string | undefined>();
 
-    const wide = Pkg.addDependency({}, { name: choosePath("pkg"), range: "^1" });
+    const wide = Pkg.addDependency({}, { name: choosePath("pkg"), range: "^1", type: "Prod" });
 
     expectTypeOf(wide.dependencies["pkg"]).toEqualTypeOf<string | undefined>();
   });

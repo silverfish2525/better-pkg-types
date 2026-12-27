@@ -85,7 +85,9 @@ export const candidatesFrom = Effect.fnUntraced(function* <const Name extends st
 
   /** `path.join` gives a `string`, so this checks what `FoundPath` says about the end. */
   const isNamed = (file: string): file is FoundPath<Name> =>
-    names.some((name) => name.includes("/") || file.endsWith(name));
+    names.some(
+      (name) => name === "." || name === ".." || /[/\\]/u.test(name) || file.endsWith(name)
+    );
 
   return {
     /** A package never looks above the `node_modules` directory that it is installed in. */

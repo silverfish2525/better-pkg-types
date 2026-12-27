@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 
 import * as Search from "./_search";
-import type { CheckedTsconfig, FormatOf } from "./_types";
+import type { CheckedTsconfig, RequiredFields } from "./_types";
 import * as Document from "./document";
 import type { DocumentFormat } from "./errors";
 import { TsconfigJson } from "./tsconfig-json";
@@ -13,11 +13,24 @@ const tsconfigFiles = ["tsconfig.json"] as const;
 /** The documented fields. An unknown field cannot be required, because its type is not known. */
 type Field = keyof typeof TsconfigFields.Type;
 
-export interface ReadTsconfigOptions<Required extends readonly Field[] = readonly Field[]>
-  extends Search.FindOptions {
-  /** Required fields. Single literal names in a tuple become non-optional. */
-  readonly require?: Required;
+export interface ReadTsconfigOptions extends Search.FindOptions {
+  /** Required fields. Single literal names in a required tuple become non-optional. */
+  readonly require?: readonly Field[];
 }
+
+const readTsconfigWith = Effect.fn("readTsconfig")(function* <
+  const Options extends ReadTsconfigOptions,
+>(options: Options) {
+  const path = yield* Search.requireNearestFile(tsconfigFiles, options);
+  const document = yield* Document.read(path, TsconfigJson);
+
+  return yield* Effect.fromResult(
+    Document.requireFields<TsconfigJson, RequiredFields<Options>, "Json" | "Jsonc">(
+      { ...document, format: document.format === "Json" ? "Json" : "Jsonc" },
+      options.require ?? []
+    )
+  );
+});
 
 /**
  * Reads the nearest `tsconfig.json` and checks every documented field.
@@ -25,14 +38,17 @@ export interface ReadTsconfigOptions<Required extends readonly Field[] = readonl
  * @group tsconfig.json
  * @stability unstable
  */
-export const readTsconfig = Effect.fn("readTsconfig")(function* <
-  const Required extends readonly Field[] = readonly [],
->(options: ReadTsconfigOptions<Required> = {}) {
-  const path = yield* Search.requireNearestFile(tsconfigFiles, options);
-  const document = yield* Document.read(path, TsconfigJson);
-
-  return yield* Effect.fromResult(Document.requireFields(document, options.require));
-});
+export function readTsconfig<const Options extends ReadTsconfigOptions>(
+  options: Options
+): ReturnType<typeof readTsconfigWith<Options>>;
+export function readTsconfig(
+  options?: ReadTsconfigOptions
+): ReturnType<typeof readTsconfigWith<ReadTsconfigOptions>>;
+export function readTsconfig(
+  options: ReadTsconfigOptions = {}
+): ReturnType<typeof readTsconfigWith<ReadTsconfigOptions>> {
+  return readTsconfigWith(options);
+}
 
 /**
  * Reads the nearest `tsconfig.json` with your own schema. Use it for a file you do not control: only the
@@ -92,4 +108,4 @@ export const updateTsconfig = Effect.fn("updateTsconfig")(function* <
 export const makeTsconfig = <const Path extends string, const Value extends TsconfigJson>(
   path: Path,
   value: Value & CheckedTsconfig<NoInfer<Value>>
-): Document.Document<Value, FormatOf<Path>> => Document.make(path, value);
+): Document.NewDocument<Path, Value> => Document.make(path, value);

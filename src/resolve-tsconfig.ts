@@ -92,7 +92,7 @@ const mapFields = <Value extends object, const Key extends keyof Value>(
         result = { ...value };
       }
 
-      Record.assignProperty(result, key, change(field));
+      result[key] = change(field);
     }
   }
 

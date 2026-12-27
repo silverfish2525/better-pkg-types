@@ -49,11 +49,20 @@ const readManifest = Effect.fnUntraced(function* (directory: string, file: strin
   const value = yield* Document.readAs(file, manifest);
 
   const dependencies = Record.fromEntries(
-    dependencyFields.flatMap((field) => {
-      const list = value[field];
+    dependencyFields.flatMap(
+      (
+        field
+      ): readonly (readonly [
+        (typeof dependencyFields)[number],
+        Readonly<Record<string, string>>,
+      ])[] => {
+        const list = value[field];
 
-      return dependencyMap(list) ? [[field, Record.filter(list, Predicate.isString)] as const] : [];
-    })
+        return dependencyMap(list)
+          ? [[field, Record.filter(list, Predicate.isString)] as const]
+          : [];
+      }
+    )
   );
 
   return {

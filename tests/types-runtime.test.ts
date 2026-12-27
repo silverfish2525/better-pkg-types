@@ -11,8 +11,8 @@ import { writeFixture } from "./fixtures";
 it.layer(NodeServices.layer)("literal types agree with runtime values", (suite) => {
   suite.effect("preserves the Prod range in both forms", () =>
     Effect.sync(() => {
-      const direct = Pkg.addDependency({}, { name: "x", range: "^1" });
-      const piped = Pkg.addDependency({ name: "x", range: "^1" })({});
+      const direct = Pkg.addDependency({}, { name: "x", range: "^1", type: "Prod" });
+      const piped = Pkg.addDependency({ name: "x", range: "^1", type: "Prod" })({});
       const directRange: "^1" = direct.dependencies.x;
       const pipedRange: "^1" = piped.dependencies.x;
 
@@ -61,7 +61,7 @@ it.layer(NodeServices.layer)("literal types agree with runtime values", (suite) 
       const pipedRange: "^1" = piped.peerDependencies.x;
 
       assert.deepStrictEqual([directRange, pipedRange], ["^1", "^1"]);
-      assert.deepStrictEqual(direct.peerDependenciesMeta["x"], { optional: true });
+      assert.deepStrictEqual(direct.peerDependenciesMeta.x, { optional: true });
       assert.deepStrictEqual(piped.peerDependenciesMeta, direct.peerDependenciesMeta);
     })
   );
@@ -159,6 +159,29 @@ it.layer(NodeServices.layer)("literal types agree with runtime values", (suite) 
     })
   );
 
+  suite.effect("keeps literal construction and write metadata", () =>
+    Effect.gen(function* () {
+      const { root, path } = yield* writeFixture({ "tsconfig.json": "// config\n{}" });
+
+      const seed = Pkg.makePackage("package.json", { name: "before" });
+
+      const filename: "package.json" = seed.path;
+      const text: "" = seed.text;
+      const format: "Json" = seed.format;
+      const created = yield* Pkg.writePackage({ ...seed, path: path.join(root, filename) });
+      const changed = yield* Pkg.updatePackage(() => ({ name: "after" }), { from: root });
+      const cfg = yield* Pkg.readTsconfig({ from: root });
+      const before: "before" = created.value.name;
+      const after: "after" = changed.value.name;
+      const cfgFormat: "Json" | "Jsonc" = cfg.format;
+
+      assert.deepStrictEqual(
+        [text, format, before, after, cfgFormat],
+        ["", "Json", "before", "after", "Jsonc"]
+      );
+    })
+  );
+
   suite.effect("retains literal catalog ranges that pass through", () =>
     Effect.gen(function* () {
       const catalogs = { default: {}, named: {} };
@@ -211,20 +234,17 @@ it.layer(NodeServices.layer)("literal types agree with runtime values", (suite) 
         { from: root }
       );
 
+      const normalized: Option.Option<string> = yield* Pkg.findNearestFile(
+        [".", "..", "sub/../package.json"],
+        { from: root }
+      );
+
       const furthest: Option.Option<`${string}tsconfig.json`> = yield* Pkg.findFurthestFile(
         ["tsconfig.json"],
         { from: root }
       );
 
-      const lockfile: Option.Option<
-        | `${string}yarn.lock`
-        | `${string}pnpm-lock.yaml`
-        | `${string}package-lock.json`
-        | `${string}npm-shrinkwrap.json`
-        | `${string}bun.lock`
-        | `${string}bun.lockb`
-        | `${string}deno.lock`
-      > = yield* Pkg.findLockfile({ from: root });
+      const lockfile: Option.Option<string> = yield* Pkg.findLockfile({ from: root });
 
       const pkg = yield* Pkg.readPackage({ from: root, require: ["name"] });
       const config = yield* Pkg.readTsconfig({ from: root, require: ["files"] });
@@ -233,6 +253,7 @@ it.layer(NodeServices.layer)("literal types agree with runtime values", (suite) 
 
       assert.deepStrictEqual(lockfile, Option.some(path.join(root, "yarn.lock")));
       assert.deepStrictEqual(found, Option.some(path.join(root, "package.json")));
+      assert.deepStrictEqual(normalized, found);
       assert.deepStrictEqual(furthest, Option.some(path.join(root, "tsconfig.json")));
       assert.strictEqual(name, "project");
       assert.deepStrictEqual(files, ["src.ts"]);

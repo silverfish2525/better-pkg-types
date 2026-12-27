@@ -5,10 +5,14 @@ import type * as Errors from "./errors";
 /** `true` for a constant, `false` for `string` and for a template with an unknown part. */
 type IsConstant<Text extends string> = Record<never, never> extends Record<Text, 1> ? false : true;
 
-/** The path of a found file. A name with a `/` can have another separator on Windows. */
-export type FoundPath<Name extends string> = Name extends `${string}/${string}`
-  ? string
-  : `${string}${Name}`;
+/** A single simple filename promises its suffix. */
+export type FoundPath<Name extends string> = [Name] extends [Single<Name>]
+  ? IsConstant<Name> extends true
+    ? Name extends "." | ".." | `${string}${"/" | "\\"}${string}`
+      ? string
+      : `${string}${Name}`
+    : string
+  : string;
 
 /** The format that a file name stands for. Only the content tells `Json` from `Jsonc`. */
 export type FormatOf<Path extends string> = Path extends `${string}.json5`
@@ -30,9 +34,21 @@ export type AddedDependency<Name extends string, Range extends string> = [Single
     ? Record<Name, Range>
     : Record<string, string>;
 
+export type RequiredFields<Options> = [Options] extends [
+  { readonly require: infer Keys extends readonly string[] },
+]
+  ? CertainFields<Keys>
+  : never;
+
+export type AddedDependencyMetadata<Name extends string> = [Name] extends [Single<Name>]
+  ? IsConstant<Name> extends true
+    ? Readonly<Record<Name, { readonly optional: true }>>
+    : object
+  : object;
+
 type Indices<Keys extends readonly string[]> = Extract<keyof Keys, `${number}`>;
 
-export type CertainFields<Keys extends readonly string[]> = {
+type CertainFields<Keys extends readonly string[]> = {
   [Index in Indices<Keys>]: Single<Keys[Index]>;
 }[Indices<Keys>];
 
@@ -103,15 +119,25 @@ type IsGitKey<Key extends string> = Key extends `${infer Section}.${infer Rest}`
     : false
   : false;
 
+type GitKeyBudget<
+  Text extends string,
+  Steps extends readonly 0[] = [],
+> = Text extends `${infer _A}${infer _B}${infer _C}${infer _D}${infer Rest}`
+  ? Steps["length"] extends 150
+    ? false
+    : GitKeyBudget<Rest, [...Steps, 0]>
+  : true;
+
 /** How a git config key can fail: never for a valid constant, always for a wrong one. */
-export type GitKeyResult<Key extends string, Value, Error = never> =
-  IsConstant<Key> extends true
-    ? Key extends string
+export type GitKeyResult<Key extends string, Value, Error = never> = Key extends string
+  ? IsConstant<Key> extends true
+    ? GitKeyBudget<Key> extends true
       ? IsGitKey<Key> extends true
         ? Result.Result<Value, Error>
         : Result.Result<never, Errors.InvalidGitKey>
-      : never
-    : Result.Result<Value, Error | Errors.InvalidGitKey>;
+      : Result.Result<Value, Error | Errors.InvalidGitKey>
+    : Result.Result<Value, Error | Errors.InvalidGitKey>
+  : never;
 
 // Compiler choices across TypeScript 5 to 7, including deprecated spellings.
 interface CompilerChoices {
@@ -281,14 +307,13 @@ type CheckedChoice<Value, Choice extends string> = Value extends string
       : never
   : Value;
 
+type CheckedLib<Value> = Value extends readonly string[]
+  ? { readonly [Index in keyof Value]: CheckedChoice<Value[Index], CompilerChoices["lib"]> }
+  : Value;
+
 type CheckedCompilerOptions<Options> = {
   readonly [Key in keyof Options]: Key extends "lib"
-    ? {
-        readonly [Index in keyof Options[Key]]: CheckedChoice<
-          Options[Key][Index],
-          CompilerChoices["lib"]
-        >;
-      }
+    ? CheckedLib<Options[Key]>
     : Key extends keyof CompilerChoices
       ? CheckedChoice<Options[Key], CompilerChoices[Key]>
       : Options[Key];

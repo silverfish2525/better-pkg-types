@@ -62,6 +62,8 @@ TypeScript config writers check literal compiler option choices against known co
 
 The overloaded dependency and Git helpers dispatch by argument count through a typed helper. This lets the compiler check their implementations, which `Function.dual`'s broad function constraints would allow to return unrelated values.
 
+Version and package manager template types approximate the SemVer grammar. The schemas check the version syntax when reading and writing. Numeric components must be finite to fit the template type.
+
 ### 9. Git config uses its own parser
 
 The parser follows Git's quoting, escaping, continuation and repeated-key rules. It was checked against Git 2.54 on 1500 random files. It does not follow `include`.

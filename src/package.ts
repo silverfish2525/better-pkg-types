@@ -2,8 +2,9 @@ import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 
 import * as Search from "./_search";
-import type { FormatOf } from "./_types";
+import type { RequiredFields } from "./_types";
 import * as Document from "./document";
+import type { DocumentFormat } from "./errors";
 import { PackageJson } from "./package-json";
 import type { PackageJsonFields } from "./package-json";
 
@@ -12,11 +13,24 @@ const packageFiles = ["package.json", "package.json5", "package.yaml"] as const;
 /** The documented fields. An unknown field cannot be required, because its type is not known. */
 type Field = keyof typeof PackageJsonFields.Type;
 
-export interface ReadPackageOptions<Required extends readonly Field[] = readonly Field[]>
-  extends Search.FindOptions {
-  /** Required fields. Single literal names in a tuple become non-optional. */
-  readonly require?: Required;
+export interface ReadPackageOptions extends Search.FindOptions {
+  /** Required fields. Single literal names in a required tuple become non-optional. */
+  readonly require?: readonly Field[];
 }
+
+const readPackageWith = Effect.fn("readPackage")(function* <
+  const Options extends ReadPackageOptions,
+>(options: Options) {
+  const path = yield* Search.requireNearestFile(packageFiles, options);
+  const document = yield* Document.read(path, PackageJson);
+
+  return yield* Effect.fromResult(
+    Document.requireFields<PackageJson, RequiredFields<Options>, DocumentFormat>(
+      document,
+      options.require ?? []
+    )
+  );
+});
 
 /**
  * Reads the nearest package file and checks every documented field.
@@ -24,14 +38,17 @@ export interface ReadPackageOptions<Required extends readonly Field[] = readonly
  * @group package.json
  * @stability unstable
  */
-export const readPackage = Effect.fn("readPackage")(function* <
-  const Required extends readonly Field[] = readonly [],
->(options: ReadPackageOptions<Required> = {}) {
-  const path = yield* Search.requireNearestFile(packageFiles, options);
-  const document = yield* Document.read(path, PackageJson);
-
-  return yield* Effect.fromResult(Document.requireFields(document, options.require));
-});
+export function readPackage<const Options extends ReadPackageOptions>(
+  options: Options
+): ReturnType<typeof readPackageWith<Options>>;
+export function readPackage(
+  options?: ReadPackageOptions
+): ReturnType<typeof readPackageWith<ReadPackageOptions>>;
+export function readPackage(
+  options: ReadPackageOptions = {}
+): ReturnType<typeof readPackageWith<ReadPackageOptions>> {
+  return readPackageWith(options);
+}
 
 /**
  * Reads the nearest package file with your own schema. Use it for a file you do not control: only the
@@ -56,9 +73,10 @@ export const readPackageAs = Effect.fn("readPackageAs")(function* <S extends Sch
  * @group package.json
  * @stability unstable
  */
-export const writePackage = Effect.fn("writePackage")(function* (
-  document: Document.Document<PackageJson>
-) {
+export const writePackage = Effect.fn("writePackage")(function* <
+  Value extends PackageJson,
+  Format extends DocumentFormat,
+>(document: Document.Document<Value, Format>) {
   return yield* Document.write(document, PackageJson);
 });
 
@@ -68,8 +86,8 @@ export const writePackage = Effect.fn("writePackage")(function* (
  * @group package.json
  * @stability unstable
  */
-export const updatePackage = Effect.fn("updatePackage")(function* (
-  change: (value: PackageJson) => PackageJson,
+export const updatePackage = Effect.fn("updatePackage")(function* <const Value extends PackageJson>(
+  change: (value: PackageJson) => Value,
   options: Search.FindOptions = {}
 ) {
   const document = yield* readPackage(options);
@@ -86,4 +104,4 @@ export const updatePackage = Effect.fn("updatePackage")(function* (
 export const makePackage = <const Path extends string, const Value extends PackageJson>(
   path: Path,
   value: Value
-): Document.Document<Value, FormatOf<Path>> => Document.make(path, value);
+): Document.NewDocument<Path, Value> => Document.make(path, value);

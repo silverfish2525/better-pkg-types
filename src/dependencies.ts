@@ -1,9 +1,10 @@
 import * as Record from "effect/Record";
+import type * as Schema from "effect/Schema";
 
 import { applyDataLast } from "./_data-last";
 import type { DataLastArguments } from "./_data-last";
 import { setPackageField, sortByName } from "./_sort";
-import type { AddedDependency } from "./_types";
+import type { AddedDependency, AddedDependencyMetadata } from "./_types";
 import type { PackageJson } from "./package-json";
 
 const fields = {
@@ -27,7 +28,9 @@ interface AddOptions extends RemoveOptions {
 }
 
 type AddResult<Options extends AddOptions> = Options extends AddOptions
-  ? AddedToField<Options, "type" extends keyof Options ? Options["type"] : undefined>
+  ? Options extends { readonly type: DependencyType }
+    ? AddedToField<Options, Options["type"]>
+    : PackageJson
   : never;
 
 type AddedToField<Options extends AddOptions, Type> = Type extends DependencyType | undefined
@@ -38,10 +41,18 @@ type AddedToField<Options extends AddOptions, Type> = Type extends DependencyTyp
           AddedDependency<Options["name"], Options["range"]>
         >
       > &
-      (Type extends "OptionalPeer" ? Required<Pick<PackageJson, "peerDependenciesMeta">> : object)
+      (Type extends "OptionalPeer"
+        ? {
+            readonly peerDependenciesMeta: NonNullable<PackageJson["peerDependenciesMeta"]> &
+              AddedDependencyMetadata<Options["name"]>;
+          }
+        : object)
   : never;
 
 const regularFields = [fields.Prod, fields.Dev, fields.Optional] as const;
+
+const without = <Value>(map: Readonly<Record<string, Value>>, name: string) =>
+  sortByName<Value>(Record.remove<string, Value, string>(map, name));
 
 const removeFrom = (
   value: PackageJson,
@@ -54,15 +65,21 @@ const removeFrom = (
     return value;
   }
 
-  const next = Record.remove<string, PackageJson[string], string>(map, name);
+  const widenedMap: Readonly<Record<string, Schema.Json>> = map;
 
-  if (Record.isEmptyRecord(next)) {
+  if (Record.keys(widenedMap).length === 1) {
     const { [field]: _removed, ...rest } = value;
 
     return rest;
   }
 
-  return { ...value, [field]: sortByName(next) };
+  return field === "peerDependenciesMeta"
+    ? setPackageField(
+        value,
+        field,
+        without<Readonly<Record<string, Schema.Json>>>(value.peerDependenciesMeta ?? {}, name)
+      )
+    : setPackageField(value, field, without<string>(value[field] ?? {}, name));
 };
 
 /**

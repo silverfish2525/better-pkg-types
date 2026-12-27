@@ -75,26 +75,31 @@ export const sortBy = <Value>(
 export const sortByName = <Value>(value: Readonly<Record<string, Value>>): Record<string, Value> =>
   sortBy(value, byName);
 
-export const setPackageField = (
-  value: PackageJson,
-  field: string,
-  next: Schema.Json
-): PackageJson => {
-  if (Record.has(value, field)) {
-    return { ...value, [field]: next };
-  }
+type DependencyField =
+  | "dependencies"
+  | "devDependencies"
+  | "optionalDependencies"
+  | "peerDependencies"
+  | "peerDependenciesMeta";
 
+export const setPackageField = <Field extends DependencyField>(
+  value: PackageJson,
+  field: Field,
+  next: NonNullable<PackageJson[NoInfer<Field>]>
+): PackageJson => {
+  const entry: readonly [Field, NonNullable<PackageJson[Field]>] = [field, next];
   const entries = Record.toEntries<string, Schema.Json>(value);
+  const existing = entries.findIndex(([name]) => name === field);
+
+  if (existing !== -1) {
+    return Record.fromEntries(entries.map((item, index) => (index === existing ? entry : item)));
+  }
 
   const index = entries.findIndex(
-    ([name]) => (fieldIndex.get(name) ?? -1) > (fieldIndex.get(field) ?? fieldOrder.length)
+    ([name]) => (fieldIndex.get(name) ?? -1) > fieldOrder.indexOf(field)
   );
 
-  const entry = [field, next] as const;
-
-  if (index === -1) {
-    return { ...value, [field]: next };
-  }
-
-  return Record.fromEntries([...entries.slice(0, index), entry, ...entries.slice(index)]);
+  return index === -1
+    ? Record.fromEntries([...entries, entry])
+    : Record.fromEntries([...entries.slice(0, index), entry, ...entries.slice(index)]);
 };
