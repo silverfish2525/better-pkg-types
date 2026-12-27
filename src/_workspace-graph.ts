@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Graph from "effect/Graph";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Path from "effect/Path";
@@ -39,52 +40,44 @@ const targetOf = (
   return separator > 0 ? spec.slice(0, separator) : name;
 };
 
-const sortGraph = (
-  dependencies: ReadonlyMap<string, readonly string[]>,
-  dependents: ReadonlyMap<string, readonly string[]>
-) => {
-  const pending = new Map(
-    dependencies.entries().map(([name, deps]) => [name, deps.length] as const)
-  );
+const sortGraph = (dependencies: ReadonlyMap<string, readonly string[]>) => {
+  const graph = Graph.directed<string, null>((draft) => {
+    const nodes = new Map(
+      dependencies.keys().map((name) => [name, Graph.addNode(draft, name)] as const)
+    );
 
-  const ready = pending
-    .entries()
-    .filter(([, count]) => count === 0)
-    .map(([name]) => name)
-    .toArray()
-    .toSorted(Order.flip(Order.String));
+    for (const [name, targets] of dependencies) {
+      const dependent = nodes.get(name);
 
-  const order: string[] = [];
+      for (const target of targets) {
+        const dependency = nodes.get(target);
 
-  for (let name = ready.pop(); name !== undefined; name = ready.pop()) {
-    order.push(name);
-    pending.delete(name);
-
-    for (const dependent of dependents.get(name) ?? []) {
-      const count = (pending.get(dependent) ?? 0) - 1;
-
-      pending.set(dependent, count);
-
-      if (count === 0) {
-        const index = ready.findIndex((candidate) => Order.String(candidate, dependent) < 0);
-
-        ready.splice(index === -1 ? ready.length : index, 0, dependent);
+        if (dependency !== undefined && dependent !== undefined) {
+          Graph.addEdge(draft, dependency, dependent, null);
+        }
       }
     }
+  });
+
+  if (Graph.isAcyclic(graph)) {
+    return Result.succeed([...Graph.values(Graph.topo(graph))]);
   }
 
-  if (pending.size === 0) {
-    return Result.succeed(order);
-  }
+  const component =
+    Graph.stronglyConnectedComponents(graph).find((nodes) => nodes.length > 1) ?? [];
 
-  // Each remaining package has a remaining dependency. Following these links reaches a cycle.
+  const names = component
+    .flatMap((node) => Graph.getNode(graph, node).pipe(Option.toArray))
+    .toSorted(Order.String);
+
+  const members = new Set(names);
   const walk: string[] = [];
   const visited = new Map<string, number>();
 
   for (
-    let name = pending.keys().next().value;
+    let [name] = names;
     name !== undefined;
-    name = dependencies.get(name)?.find((dep) => pending.has(dep))
+    name = dependencies.get(name)?.find((dep) => members.has(dep))
   ) {
     const firstVisit = visited.get(name);
 
@@ -156,7 +149,7 @@ export const buildGraph = Effect.fnUntraced(function* (members: readonly Workspa
     dependenciesOf: (name) => Option.fromNullishOr(dependencies.get(name)),
     dependentsOf: (name) =>
       Option.map(Option.fromNullishOr(dependencies.get(name)), () => dependents.get(name) ?? []),
-    order: sortGraph(dependencies, dependents),
+    order: sortGraph(dependencies),
   };
 
   return graph;

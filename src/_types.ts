@@ -113,9 +113,11 @@ export type GitKeyResult<Key extends string, Value, Error = never> =
       : never
     : Result.Result<Value, Error | Errors.InvalidGitKey>;
 
-// Choices reported by the installed compiler, with the known deprecation release values.
+// Compiler choices across TypeScript 5 to 7, including deprecated spellings.
 interface CompilerChoices {
   readonly target:
+    | "es3"
+    | "es5"
     | "es6"
     | "es2015"
     | "es2016"
@@ -131,6 +133,10 @@ interface CompilerChoices {
     | "es2026"
     | "esnext";
   readonly module:
+    | "none"
+    | "amd"
+    | "umd"
+    | "system"
     | "commonjs"
     | "es6"
     | "es2015"
@@ -142,7 +148,7 @@ interface CompilerChoices {
     | "node20"
     | "nodenext"
     | "preserve";
-  readonly moduleResolution: "node16" | "nodenext" | "bundler";
+  readonly moduleResolution: "classic" | "node" | "node10" | "node16" | "nodenext" | "bundler";
   readonly moduleDetection: "auto" | "legacy" | "force";
   readonly jsx: "preserve" | "react-native" | "react-jsx" | "react-jsxdev" | "react";
   readonly newLine: "crlf" | "lf";
@@ -263,7 +269,8 @@ interface CompilerChoices {
     | "esnext.sharedmemory"
     | "esnext.temporal"
     | "decorators"
-    | "decorators.legacy";
+    | "decorators.legacy"
+    | "es2022.sharedmemory";
 }
 
 type CheckedChoice<Value, Choice extends string> = Value extends string

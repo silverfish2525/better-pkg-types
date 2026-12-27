@@ -143,11 +143,7 @@ export class DuplicatePackage extends Schema.TaggedError<
   DuplicatePackage,
   { readonly brand: unique symbol }
 >()("DuplicatePackage", { packageName: Schema.String, paths: Schema.Array(Schema.String) }) {
-  public override get name(): string {
-    return this.packageName;
-  }
-
   public override get message(): string {
-    return `Workspace package "${this.name}" appears in ${this.paths.join(" and ")}.`;
+    return `Workspace package "${this.packageName}" appears in ${this.paths.join(" and ")}.`;
   }
 }

@@ -244,6 +244,24 @@ describe("public types", () => {
     expectTypeOf(badWrite).toExtend<Effect.Effect<unknown, unknown, unknown>>();
   });
 
+  it("accepts compiler options from TypeScript 5 and 6", () => {
+    const legacy = Pkg.makeTsconfig("tsconfig.json", {
+      compilerOptions: {
+        target: "ES3",
+        module: "AMD",
+        moduleResolution: "Classic",
+        lib: ["es2022.sharedmemory"],
+      },
+    });
+
+    const legacyNode = Pkg.makeTsconfig("tsconfig.json", {
+      compilerOptions: { target: "es5", module: "System", moduleResolution: "Node10" },
+    });
+
+    expectTypeOf(legacy.value.compilerOptions.target).toEqualTypeOf<"ES3">();
+    expectTypeOf(legacyNode.value.compilerOptions.moduleResolution).toEqualTypeOf<"Node10">();
+  });
+
   it("only requires dependency keys that are single literals", () => {
     const prod = Pkg.addDependency({}, { name: "pkg", range: "^1" });
 

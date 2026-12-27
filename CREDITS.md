@@ -13,4 +13,4 @@ Each entry names the module that has the behaviour now. The code was written new
 
 ---
 
-If your work is listed here and you'd prefer different attribution (name change, removal, additional link), please open an issue on this fork.
+If your work is listed here and you'd prefer different attribution (name change, removal, additional link), please open an issue in this repository.

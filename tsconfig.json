@@ -37,6 +37,7 @@
           "effect/encoding/Jsonc",
           "effect/encoding/Yaml",
           "effect/FileSystem",
+          "effect/Graph",
           "effect/PathFilter",
           "effect/Path",
           "effect/PlatformError"

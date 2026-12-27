@@ -76,9 +76,9 @@ The rules for `extends` were checked against TypeScript's `--showConfig`. The re
 
 ### 12. Workspaces and dependencies
 
-Workspace definitions use the nearest ancestor whose patterns contain the start directory. A start that is itself a workspace root counts regardless of its patterns. The source order within each directory is pnpm, package.json, Lerna, Rush, then Deno. Package manifests are read with just the fields that the graph needs. Invalid field values are omitted and invalid file syntax reports the path.
+Workspace definitions use the nearest ancestor that contains the nearest package at or above the start. A start that is itself a workspace root counts regardless of its patterns. The source order within each directory is pnpm, package.json, Lerna, Rush, then Deno. Package manifests are read with just the fields that the graph needs. Invalid field values are omitted and invalid file syntax reports the path.
 
-The graph combines the four dependency lists. A dependency name matching a workspace package creates a link regardless of its range. Only the `workspace:` protocol can point to another workspace package by alias or relative path. The order puts dependencies first and chooses the first available name in string order. Self-dependencies are ignored.
+The graph combines the four dependency lists. A dependency name matching a workspace package creates a link regardless of its range. Only the `workspace:` protocol can point to another workspace package by alias or relative path. The order puts dependencies first using Effect Graph, with nodes and links added in string order. Self-dependencies are ignored.
 
 Dependency edits move packages between the production, development and optional lists. Peer dependencies have their own list and metadata. The edited lists are sorted by name. A new field is inserted before the first documented field that follows it in the package field order.
 

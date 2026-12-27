@@ -148,40 +148,44 @@ export const memberDirectories = Effect.fnUntraced(function* (definition: Worksp
 const contains = Effect.fnUntraced(function* (definition: WorkspaceDefinition, start: string) {
   const path = yield* Path.Path;
 
-  if (start === definition.directory) {
+  const directories = Search.ancestorsOf(
+    path,
+    start,
+    (directory) => directory === definition.directory
+  );
+
+  for (const directory of directories) {
+    if (directory === definition.directory) {
+      return true;
+    }
+
+    const file = yield* manifestIn(directory, definition.manager);
+
+    if (Option.isNone(file)) {
+      continue;
+    }
+
+    const relative = path.relative(definition.directory, directory).split(path.sep).join("/");
+
+    if (PathFilter.excludes(filterFor(definition.patterns), relative, { directory: true })) {
+      return false;
+    }
+
+    const basename = path.basename(file.value);
+
+    if (basename === "deno.json" || basename === "deno.jsonc") {
+      const value = yield* Document.readAs(
+        file.value,
+        Schema.Struct({ name: Schema.optionalKey(Schema.Unknown) })
+      );
+
+      return Schema.is(Schema.String)(value.name);
+    }
+
     return true;
   }
 
-  const segments = path.relative(definition.directory, start).split(path.sep);
-
-  if (segments.includes("node_modules") || segments.includes("..")) {
-    return false;
-  }
-
-  if (
-    PathFilter.excludes(filterFor(definition.patterns), segments.join("/"), { directory: true })
-  ) {
-    return false;
-  }
-
-  const file = yield* manifestIn(start, definition.manager);
-
-  if (Option.isNone(file)) {
-    return false;
-  }
-
-  const basename = path.basename(file.value);
-
-  if (basename === "deno.json" || basename === "deno.jsonc") {
-    const value = yield* Document.readAs(
-      file.value,
-      Schema.Struct({ name: Schema.optionalKey(Schema.Unknown) })
-    );
-
-    return Schema.is(Schema.String)(value.name);
-  }
-
-  return true;
+  return false;
 });
 
 /** @stability unstable */
@@ -189,11 +193,11 @@ export const findDefinition = Effect.fnUntraced(function* (options: Search.FindO
   const path = yield* Path.Path;
   const { directory: start } = yield* Search.resolveStart(options);
 
-  for (const directory of Search.ancestorsOf(
-    path,
-    start,
-    (current) => path.basename(current) === "node_modules"
-  )) {
+  if (start.split(path.sep).includes("node_modules")) {
+    return Option.none<WorkspaceDefinition>();
+  }
+
+  for (const directory of Search.ancestorsOf(path, start, () => false)) {
     for (const [name, source] of Record.toEntries(sources)) {
       const file = path.join(directory, name);
 

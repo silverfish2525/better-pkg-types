@@ -122,7 +122,7 @@ it.layer(NodeServices.layer)("workspace definitions", (suite) => {
 
       assert.isTrue(Option.isSome(named));
       assert.deepStrictEqual(unnamed, Option.none());
-      assert.deepStrictEqual(empty, Option.none());
+      assert.strictEqual(Option.getOrUndefined(empty)?.directory, root);
 
       assert.deepStrictEqual(
         packages.map((pkg) => Option.getOrUndefined(pkg.name)),
@@ -156,6 +156,53 @@ it.layer(NodeServices.layer)("workspace definitions", (suite) => {
       })
   );
 
+  suite.effect.each(["packages/a/src", "packages"])("finds a workspace from %s", (start) =>
+    Effect.gen(function* () {
+      const { root, path } = yield* writeFixture({
+        "package.json": '{"name":"root","workspaces":["packages/*"]}',
+        "packages/a/package.json": '{"name":"a"}',
+        "packages/a/src/index.ts": "",
+      });
+
+      const from = path.join(root, start);
+      const found = yield* Pkg.readWorkspace({ from });
+      const packages = yield* Pkg.readWorkspacePackages({ from });
+      const graph = yield* Pkg.readWorkspaceGraph({ from });
+
+      assert.strictEqual(Option.getOrUndefined(found)?.directory, root);
+      assert.deepStrictEqual(
+        packages.map((pkg) => Option.getOrUndefined(pkg.name)),
+        ["root", "a"]
+      );
+      assert.deepStrictEqual(graph.order, Result.succeed(["a", "root"]));
+    })
+  );
+
+  suite.effect.each(["other/src", "packages/a/node_modules/installed/src"])(
+    "rejects starts outside the workspace from %s",
+    (start) =>
+      Effect.gen(function* () {
+        const { root, path } = yield* writeFixture({
+          "package.json": '{"name":"root","workspaces":["packages/*"]}',
+          "packages/a/package.json": '{"name":"a"}',
+          "packages/a/node_modules/installed/package.json":
+            '{"name":"installed","workspaces":["src"]}',
+          "packages/a/node_modules/installed/src/index.ts": "",
+          "other/package.json": '{"name":"other"}',
+          "other/src/index.ts": "",
+        });
+
+        const from = path.join(root, start);
+        const found = yield* Pkg.readWorkspace({ from });
+        const packages = yield* Effect.flip(Pkg.readWorkspacePackages({ from }));
+        const graph = yield* Effect.flip(Pkg.readWorkspaceGraph({ from }));
+
+        assert.deepStrictEqual(found, Option.none());
+        assert.propertyVal(packages, "_tag", "FileNotFound");
+        assert.propertyVal(graph, "_tag", "FileNotFound");
+      })
+  );
+
   suite.effect("reports the file where a package manifest has invalid syntax", () =>
     Effect.gen(function* () {
       const { root, path } = yield* writeFixture({
@@ -171,7 +218,7 @@ it.layer(NodeServices.layer)("workspace definitions", (suite) => {
   );
 
   suite.effect(
-    "lists sorted direct links, resolves workspace aliases and breaks order ties by name",
+    "lists sorted direct links, resolves workspace aliases and uses a deterministic dependency-first order",
     () =>
       Effect.gen(function* () {
         const { root } = yield* writeFixture({
@@ -192,7 +239,7 @@ it.layer(NodeServices.layer)("workspace definitions", (suite) => {
         assert.deepStrictEqual(graph.dependentsOf("c"), Option.some([]));
         assert.deepStrictEqual(graph.dependenciesOf("missing"), Option.none());
         assert.deepStrictEqual(graph.dependentsOf("missing"), Option.none());
-        assert.deepStrictEqual(graph.order, Result.succeed(["@scope/a", "b", "aa", "c", "z"]));
+        assert.deepStrictEqual(graph.order, Result.succeed(["@scope/a", "c", "b", "aa", "z"]));
       })
   );
 
@@ -206,7 +253,8 @@ it.layer(NodeServices.layer)("workspace definitions", (suite) => {
       const failure = yield* Effect.flip(Pkg.readWorkspaceGraph({ from: root }));
 
       assert.propertyVal(failure, "_tag", "DuplicatePackage");
-      assert.propertyVal(failure, "name", "a");
+      assert.propertyVal(failure, "name", "DuplicatePackage");
+      assert.propertyVal(failure, "packageName", "a");
       assert.include(failure.message, 'Workspace package "a"');
       assert.deepPropertyVal(failure, "paths", [
         path.join(root, "package.json"),
@@ -216,8 +264,8 @@ it.layer(NodeServices.layer)("workspace definitions", (suite) => {
   );
 
   suite.effect.each([
-    ['{"name":"b","dependencies":{"a":"workspace:*"}}', ["b", "a", "b"]],
-    ['{"name":"b","dependencies":{"c":"workspace:*"}}', ["b", "c", "a", "b"]],
+    ['{"name":"b","dependencies":{"a":"workspace:*"}}', ["a", "b", "a"]],
+    ['{"name":"b","dependencies":{"c":"workspace:*"}}', ["a", "b", "c", "a"]],
   ] as const)("returns the cycle in dependency order (%s)", ([b, cycle]) =>
     Effect.gen(function* () {
       const { root } = yield* writeFixture({
