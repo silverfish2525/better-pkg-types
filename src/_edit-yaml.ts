@@ -3,11 +3,15 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import * as Yaml from "yaml";
 
 import { matchElements } from "./_edit-json";
 import * as Json from "./_json";
+
+const setScalar = (node: Yaml.Scalar, value: string | number | boolean | null): void => {
+  node.value = value;
+};
 
 /** Changes a map in place, so that the comments and quotes of the entries that stay are kept. */
 const editMap = (
@@ -87,7 +91,7 @@ const editNode = (
   }
 
   if (Yaml.isScalar(node) && !Json.isJsonObject(after) && !Json.isJsonArray(after)) {
-    node.value = after;
+    setScalar(node, after);
 
     return node;
   }
@@ -218,7 +222,7 @@ const preserveValues = (
   const checked = YamlText.parse(restored);
 
   return Result.isSuccess(checked) &&
-    Json.isJsonObject(checked.success) &&
+    Schema.is(Json.JsonObject)(checked.success) &&
     Json.isSameJson(checked.success, after)
     ? restored
     : rendered;

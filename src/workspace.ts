@@ -2,6 +2,9 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
+import { findDefinition } from "./_workspace-definition";
+import { buildGraph } from "./_workspace-graph";
+import { readPackages } from "./_workspace-packages";
 import * as Find from "./find";
 
 const lockfiles = [
@@ -87,4 +90,46 @@ export const findWorkspace = Effect.fn("findWorkspace")(function* (options: Find
     directory: path.dirname(file),
     marker: "PackageFile",
   }));
+});
+
+/**
+ * Reads the nearest workspace definition that contains the start directory.
+ *
+ * @group workspace
+ * @stability unstable
+ */
+export const readWorkspace = Effect.fn("readWorkspace")(function* (options: Find.FindOptions = {}) {
+  const definition = yield* findDefinition(options);
+
+  return definition;
+});
+
+/**
+ * Reads the workspace packages with the root package first, then by path.
+ *
+ * @group workspace
+ * @stability unstable
+ */
+export const readWorkspacePackages = Effect.fn("readWorkspacePackages")(function* (
+  options: Find.FindOptions = {}
+) {
+  const packages = yield* readPackages(options);
+
+  return packages;
+});
+
+/**
+ * Reads links from the four dependency lists. A declared name that matches a workspace
+ * package makes a link regardless of the range. A `workspace:` alias or relative path
+ * selects its target instead. An `npm:` alias uses the declared name.
+ *
+ * @group workspace
+ * @stability unstable
+ */
+export const readWorkspaceGraph = Effect.fn("readWorkspaceGraph")(function* (
+  options: Find.FindOptions = {}
+) {
+  const packages = yield* readPackages(options);
+
+  return yield* buildGraph(packages);
 });

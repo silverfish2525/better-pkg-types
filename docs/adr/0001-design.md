@@ -58,6 +58,12 @@ A search starts at `from`, a path or a `file:` URL. It never leaves the innermos
 
 A type parameter connects an input with an output. A literal type is never wrong. For example, a fixed file name narrows the found path, and a Git key that is known to be valid cannot fail with `InvalidGitKey`.
 
+TypeScript config writers check literal compiler option choices against known compiler values, ignoring case, and readers keep returning wide strings so future compiler values can round-trip.
+
+The overloaded dependency and Git helpers dispatch by argument count through a typed helper. This lets the compiler check their implementations, which `Function.dual`'s broad function constraints would allow to return unrelated values.
+
+Version and package manager template types approximate the SemVer grammar. The schemas check the version syntax when reading and writing. Numeric components must be finite to fit the template type.
+
 ### 9. Git config uses its own parser
 
 The parser follows Git's quoting, escaping, continuation and repeated-key rules. It was checked against Git 2.54 on 1500 random files. It does not follow `include`.
@@ -72,6 +78,20 @@ For `exports`, an exact key wins. Patterns with a longer prefix before `*` come 
 
 The rules for `extends` were checked against TypeScript's `--showConfig`. The result contains the merged config and the files read, with paths resolved from their source files. It does not add default values. Each call stores completed layers in a local map in dependency order. A shared base appears once in the file list and contributes to each branch of the merge. Only the root config supplies project references, whose paths become absolute.
 
+### 12. Workspaces and dependencies
+
+Workspace definitions use the nearest ancestor that contains the nearest package at or above the start. A start that is itself a workspace root counts regardless of its patterns. The source order within each directory is pnpm, package.json, Lerna, Rush, then Deno. Package manifests are read with just the fields that the graph needs. Invalid field values are omitted and invalid file syntax reports the path.
+
+The graph combines the four dependency lists. A dependency name matching a workspace package creates a link regardless of its range. Only the `workspace:` protocol can point to another workspace package by alias or relative path. The order puts dependencies first using Effect Graph, with nodes and links added in string order. Self-dependencies are ignored.
+
+Dependency edits move packages between the production, development and optional lists. Peer dependencies have their own list and metadata. The edited lists are sorted by name. A new field is inserted before the first documented field that follows it in the package field order.
+
+### 13. Catalogs and version bumps
+
+Catalogs use the config for the workspace manager. The empty catalog name and `default` select the default catalog, and named references trim whitespace around the name. In Bun manifests, workspace catalog fields take precedence over the corresponding top-level fields. Catalog lookup is pure and leaves non-catalog ranges unchanged.
+
+Version bumps use npm's release rules and return a new package value. Effect SemVer handles parsing and release arithmetic. A concrete three-component version and a stable release operation retain the new version as a literal type.
+
 ## Mapping from pkg-types
 
 | pkg-types | better-pkg-types |
@@ -85,6 +105,8 @@ The rules for `extends` were checked against TypeScript's `--showConfig`. The re
 | `findFile`, `findNearestFile`, `findFarthestFile` | `findNearestFile`, `findFurthestFile` |
 | `resolveLockfile` | `findLockfile` |
 | `findWorkspaceDir` | `findWorkspace` |
+| Proposed `resolveWorkspace`, `resolveWorkspacePackages`, `resolveWorkspaceGraph` | `readWorkspace`, `readWorkspacePackages`, `readWorkspaceGraph` |
+| Proposed dependency mutation utilities | `addDependency`, `removeDependency` |
 | `readTSConfig`, `writeTSConfig` | `readTsconfig`, `readTsconfigAs`, `writeTsconfig`, `updateTsconfig` |
 | `definePackageJSON`, `defineTSConfig` | `makePackage`, `makeTsconfig` |
 | `parseGitConfig` | `parseGitConfig` |
@@ -98,3 +120,5 @@ The rules for `extends` were checked against TypeScript's `--showConfig`. The re
 Edits support up to 100 nested collections. Deeper edits fail with `UnsafeWrite`. JSON files deeper than 4096 levels and inputs that exhaust the parser or decoder stack fail with `InvalidSyntax`. Git keys and values cannot contain NUL.
 
 The package searches `node_modules` and does not support Yarn Plug'n'Play. Git config reads do not follow `include`. JSON edits do not preserve duplicate keys. A comment attached to a removed entry goes away with that entry.
+
+Workspace globs are relative to the root. Absolute patterns and patterns with parent directory segments such as `../x` are skipped. Graph links describe declared relationships without resolving versions or package manager settings.

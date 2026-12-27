@@ -29,6 +29,17 @@ const name = value.name; // string
 console.log(name);
 ```
 
+To treat a missing package as optional, catch its error tag. Syntax and platform errors still fail.
+
+```js
+const packageIfPresent = await run(
+  Pkg.readPackage().pipe(
+    Effect.asSome,
+    Effect.catchTag("FileNotFound", () => Effect.succeedNone)
+  )
+);
+```
+
 ## Update a file and keep its comments
 
 ```js
@@ -52,6 +63,16 @@ const dependency = await run(
 console.log(dependency.version);
 ```
 
+Tool fields such as `prettier`, `jest` and `eslintConfig` remain JSON. Extend `PackageJsonFields` to check a field you use.
+
+```js
+const CustomPackage = Pkg.PackageJsonFields.mapFields((fields) => ({
+  ...fields,
+  deployRegion: Schema.String,
+}));
+const { deployRegion } = await run(Pkg.readPackageAs(CustomPackage));
+```
+
 ## Find files and the workspace root
 
 ```js
@@ -61,6 +82,26 @@ const workspace = await run(Pkg.findWorkspace());
 console.log({ manifest, lockfile, workspace });
 ```
 
+## Edit dependency lists
+
+```js
+const added = Pkg.addDependency({}, { name: "vitest", range: "^5.0.0", type: "Dev" });
+const withoutVitest = Pkg.removeDependency(added, { name: "vitest" });
+console.log(added.devDependencies, withoutVitest);
+```
+
+Use `addDependency(options)` or `removeDependency(options)` as a callback to `updatePackage` to save the change.
+
+## Read the workspace graph
+
+Run this in the root or a member of a workspace defined by pnpm, npm, Yarn, Bun, Lerna, Rush or Deno.
+
+```js
+const graph = await run(Pkg.readWorkspaceGraph());
+console.log(graph.dependenciesOf("web"));
+console.log(graph.order); // A Result with the dependency order or a WorkspaceCycle.
+```
+
 ## Resolve a TypeScript config with extends
 
 ```js
@@ -68,6 +109,8 @@ const config = await run(Pkg.resolveTsconfig());
 console.log(config.files); // Base configs first, then your config.
 console.log(config.value.compilerOptions);
 ```
+
+The TypeScript config writers check literal compiler option choices while accepting strings read from existing files.
 
 ## Read and change a Git config value
 
@@ -91,12 +134,20 @@ await run(Pkg.writeGitConfig(changed));
 | `findFurthestFile` | Finds the matching file furthest up the directory tree. |
 | `findLockfile` | Finds the nearest supported lockfile. |
 | `findWorkspace` | Finds the workspace directory and the marker that identifies it. |
+| `readCatalogs` | Reads pnpm, Bun or Yarn workspace dependency catalogs. |
+| `resolveCatalogRange` | Resolves a catalog reference to a range for the named dependency. |
+| `readWorkspace` | Reads the nearest workspace definition that contains the start directory. |
+| `readWorkspacePackages` | Reads member manifests with the root package first, then by path. |
+| `readWorkspaceGraph` | Lists direct links between named members and computes their dependency order. |
 | `findInstalledPackage` | Finds an installed package manifest in `node_modules`. |
 | `makePackage` | Creates a document for a new package file. |
 | `readPackage` | Checks documented package fields and can require named fields. |
 | `readPackageAs` | Reads a package file with a schema you supply. |
 | `writePackage` | Checks and saves a package document and returns it with the new text. |
 | `updatePackage` | Reads, changes and returns the saved package document. |
+| `bumpVersion` | Returns the package with its next npm-style version. |
+| `addDependency` | Adds or moves a production, development, optional or peer dependency. |
+| `removeDependency` | Removes a dependency from one list or from all lists. |
 | `sortPackage` | Sorts package fields and dependency and script names. |
 | `makeTsconfig` | Creates a document for a new TypeScript config. |
 | `readTsconfig` | Checks documented TypeScript config fields and can require named fields. |
@@ -127,6 +178,10 @@ Only single field names in a literal tuple narrow the result of `require`. Use `
 | `InvalidSyntax` | The parser cannot read the file. |
 | `InvalidContent` | A value fails schema validation or a required field is missing. |
 | `UnsafeWrite` | The edit cannot preserve the requested value, exceeds 100 levels or includes a NUL in a Git value. |
+| `MissingCatalogEntry` | A catalog has no range for the named dependency. |
+| `InvalidVersion` | A package version is missing or cannot be bumped. |
+| `DuplicatePackage` | Two workspace packages declare the same name. |
+| `WorkspaceCycle` | The graph has a dependency cycle. Appears in `graph.order`. |
 | `CircularExtends` | A TypeScript config extends itself, directly or through other files. |
 | `InvalidGitKey` | A Git key has the wrong form. |
 | `PlatformError` | A filesystem operation fails. |

@@ -12,7 +12,7 @@ import * as EditJson from "./_edit-json";
 import * as EditYaml from "./_edit-yaml";
 import * as File from "./_file";
 import * as Json from "./_json";
-import type { CertainFields, FormatOf, WithRequired } from "./_types";
+import type { FormatOf, WithRequired } from "./_types";
 import * as Errors from "./errors";
 
 /**
@@ -78,7 +78,10 @@ const parse = (
   });
 };
 
-const tooDeep = (root: Json.JsonObject | readonly unknown[], limit = 100): boolean => {
+const tooDeep = (
+  root: Readonly<Record<string, unknown>> | readonly unknown[],
+  limit = 100
+): boolean => {
   const stack = [{ value: root, depth: 0 }];
 
   for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
@@ -88,10 +91,10 @@ const tooDeep = (root: Json.JsonObject | readonly unknown[], limit = 100): boole
       return true;
     }
 
-    const children = Json.isJsonObject(value) ? Record.values<string, Schema.Json>(value) : value;
+    const children = Json.isRecord(value) ? Record.values(value) : value;
 
     for (const child of children) {
-      if (Array.isArray(child) || Json.isJsonObject(child)) {
+      if (Array.isArray(child) || Json.isRecord(child)) {
         stack.push({ value: child, depth: depth + 1 });
       }
     }
@@ -106,7 +109,7 @@ const parseFile = Effect.fnUntraced(function* (path: string) {
 
   if (
     parsed.format !== "Yaml" &&
-    (Array.isArray(parsed.input) || Json.isJsonObject(parsed.input)) &&
+    (Array.isArray(parsed.input) || Json.isRecord(parsed.input)) &&
     tooDeep(parsed.input, 4096)
   ) {
     return yield* Errors.InvalidSyntax.make({
@@ -177,26 +180,22 @@ export const read = Effect.fnUntraced(function* <Value>(path: string, schema: Sc
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Internal validation always receives both arguments.
 export const requireFields = <
   Value extends object,
-  const Keys extends readonly (keyof Value & string)[],
+  Key extends keyof Value,
+  Format extends Errors.DocumentFormat,
 >(
-  document: Document<Value>,
-  keys: Keys | undefined
-): Result.Result<
-  Document<WithRequired<Value, CertainFields<Keys> & keyof Value>>,
-  Errors.InvalidContent
-> => {
+  document: Document<Value, Format>,
+  keys: readonly (keyof Value & string)[]
+): Result.Result<Document<WithRequired<Value, Key>, Format>, Errors.InvalidContent> => {
   const { path, value } = document;
 
-  const hasFields = (
-    candidate: Value
-  ): candidate is WithRequired<Value, CertainFields<Keys> & keyof Value> =>
-    (keys ?? []).every((key) => candidate[key] !== undefined);
+  const hasFields = (candidate: Value): candidate is WithRequired<Value, Key> =>
+    keys.every((key) => candidate[key] !== undefined);
 
   if (hasFields(value)) {
     return Result.succeed({ ...document, value });
   }
 
-  const missing = (keys ?? []).filter((key) => value[key] === undefined);
+  const missing = keys.filter((key) => value[key] === undefined);
 
   return Result.fail(
     Errors.InvalidContent.make({
@@ -206,14 +205,18 @@ export const requireFields = <
   );
 };
 
+export type NewDocument<Path extends string, Value> = Document<Value, FormatOf<Path>> & {
+  readonly path: Path;
+  readonly text: "";
+};
+
 /** A document for a file that does not exist yet. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Internal construction always receives both arguments.
 export function make<const Path extends string, Value>(
   path: Path,
   value: Value
-): Document<Value, FormatOf<Path>>;
-export function make<Value>(path: string, value: Value): Document<Value>;
-export function make<Value>(path: string, value: Value): Document<Value> {
+): NewDocument<Path, Value>;
+export function make<Value>(path: string, value: Value): Document<Value> & { readonly text: "" } {
   return { format: formatOf(path, ""), path, text: "", value };
 }
 
@@ -223,7 +226,7 @@ const stringify = (value: Schema.Json, indent: string) =>
 /** A label is a key with its colon. JSON5 reads the labels of all three formats. */
 const keyOf = (label: string): string =>
   Json5.parse(`{${label}0}`).pipe(
-    Result.map((input) => (Json.isJsonObject(input) ? Record.keys(input).join("") : label)),
+    Result.map((input) => (Json.isRecord(input) ? Record.keys(input).join("") : label)),
     Result.getOrElse(() => label)
   );
 
@@ -276,18 +279,18 @@ const edit = (path: string, text: string, before: Json.JsonObject, after: Json.J
 const render = (path: string, text: string, after: Json.JsonObject) =>
   Result.gen(function* () {
     const { input } = yield* parse(path, text === "" ? "{}" : text);
-    const before = Json.isJsonObject(input) ? input : {};
+    const original = Json.isRecord(input) ? input : {};
 
-    if (tooDeep(before)) {
+    if (tooDeep(original) || !Schema.is(Json.JsonObject)(original)) {
       return yield* Result.fail(Errors.UnsafeWrite.make({ path }));
     }
 
-    if (text !== "" && Json.isSameJson(before, after)) {
+    if (text !== "" && Json.isSameJson(original, after)) {
       return text;
     }
 
     const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
-    const rendered = bom + (yield* edit(path, text.slice(bom.length), before, after));
+    const rendered = bom + (yield* edit(path, text.slice(bom.length), original, after));
     const written = yield* parse(path, rendered);
 
     return yield* Equal.equals(written.input, after)
@@ -301,10 +304,11 @@ const render = (path: string, text: string, after: Json.JsonObject) =>
  *
  * @stability unstable
  */
-export const write = Effect.fnUntraced(function* <Value extends Json.JsonObject>(
-  document: Document<Value>,
-  schema: Schema.Codec<Value>
-) {
+export const write = Effect.fnUntraced(function* <
+  SchemaValue extends Json.JsonObject,
+  Value extends SchemaValue,
+  Format extends Errors.DocumentFormat,
+>(document: Document<Value, Format>, schema: Schema.Codec<SchemaValue>) {
   const { path, text, value } = document;
 
   if (tooDeep(value)) {

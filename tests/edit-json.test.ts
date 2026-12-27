@@ -6,13 +6,13 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { editJson } from "../src/_edit-json";
-import { isJsonObject } from "../src/_json";
+import { isRecord } from "../src/_json";
 
 const options = (indent = "  ") => ({
   indent,
   keyOf: (label: string) =>
     Json5.parse(`{${label}0}`).pipe(
-      Result.map((value) => (isJsonObject(value) ? Record.keys(value).join("") : label)),
+      Result.map((value) => (isRecord(value) ? Record.keys(value).join("") : label)),
       Result.getOrElse(() => label)
     ),
   stringify: (value: Schema.Json, space: string) =>

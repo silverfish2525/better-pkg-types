@@ -1,14 +1,36 @@
+export { readCatalogs, resolveCatalogRange } from "./catalog";
+
+export type { Catalogs } from "./catalog";
+
+export { bumpVersion } from "./version";
+
+export type { VersionBump, VersionRelease } from "./version";
+
+export type { WorkspaceDefinition, WorkspaceManager } from "./_workspace-definition";
+
+export type { WorkspaceGraph } from "./_workspace-graph";
+
+export type { WorkspacePackage } from "./_workspace-packages";
+
+export { addDependency, removeDependency } from "./dependencies";
+
+export type { DependencyType } from "./dependencies";
+
 export type { Document } from "./document";
 
 export {
   CircularExtends,
   DocumentFormat,
+  DuplicatePackage,
   FileChanged,
   FileNotFound,
   InvalidContent,
   InvalidGitKey,
   InvalidSyntax,
+  InvalidVersion,
+  MissingCatalogEntry,
   UnsafeWrite,
+  WorkspaceCycle,
 } from "./errors";
 
 export { findFurthestFile, findNearestFile } from "./find";
@@ -59,6 +81,12 @@ export type { ReadTsconfigOptions } from "./tsconfig";
 
 export { TsconfigFields, TsconfigJson } from "./tsconfig-json";
 
-export { findLockfile, findWorkspace } from "./workspace";
+export {
+  findLockfile,
+  findWorkspace,
+  readWorkspace,
+  readWorkspacePackages,
+  readWorkspaceGraph,
+} from "./workspace";
 
 export type { Workspace, WorkspaceMarker } from "./workspace";

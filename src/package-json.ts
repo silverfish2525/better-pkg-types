@@ -18,7 +18,8 @@ const VersionText = Schema.TemplateLiteral([
 ]);
 
 /**
- * A semantic version, such as `1.2.3-beta.1`.
+ * A semantic version, such as `1.2.3-beta.1`. The inferred template type approximates
+ * SemVer. The schema checks its grammar when reading or writing.
  *
  * @group package.json
  */
@@ -26,7 +27,7 @@ export const Version = VersionText.check(Schema.isPattern(semver));
 
 export type Version = typeof Version.Type;
 
-/** A package manager with its exact version, as Corepack reads it. */
+/** A package manager with its exact version. The template approximates the grammar the schema checks. */
 const PackageManager = Schema.TemplateLiteral([
   Schema.Literals(["bun", "npm", "pnpm", "yarn"]),
   "@",
@@ -111,6 +112,7 @@ const entryFields = {
     Schema.Record(Schema.String, Schema.Record(Schema.String, Strings))
   ),
   typings: Schema.optionalKey(Schema.String),
+  jsdelivr: Schema.optionalKey(Schema.String),
   unpkg: Schema.optionalKey(Schema.String),
 };
 
@@ -121,6 +123,10 @@ const entryFields = {
  */
 export const PackageJsonFields = Schema.Struct({
   ...entryFields,
+  $schema: Schema.optionalKey(Schema.String),
+  config: Schema.optionalKey(JsonMap),
+  directories: Schema.optionalKey(StringMap),
+  gypfile: Schema.optionalKey(Schema.Boolean),
   author: Schema.optionalKey(Person),
   bugs: Schema.optionalKey(
     Schema.Union([

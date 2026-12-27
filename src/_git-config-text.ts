@@ -1,16 +1,16 @@
 import * as Result from "effect/Result";
 
 /** Blank lines and comments. */
-const BLANK_RE = /(?:[\t \r\n]|[#;][^\n]*)+/uy;
+const BLANK_RE = /^(?:[\t \r\n]|[#;][^\n]*)+/u;
 
 const SECTION_RE =
-  /\[(?<section>[\dA-Za-z.-]+)(?:[\t ]+"(?<subsection>(?:\\[^\n]|[^"\\\n])*)")?\]/uy;
+  /^\[(?<section>[\dA-Za-z.-]+)(?:[\t ]+"(?<subsection>(?:\\[^\n]|[^"\\\n])*)")?\]/u;
 
 /** A name without `=` means `true`. */
-const NAME_RE = /(?<name>[A-Za-z][\dA-Za-z-]*)[\t ]*(?:(?<equals>=)|(?=\r?\n|$))/uy;
+const NAME_RE = /^(?<name>[A-Za-z][\dA-Za-z-]*)[\t ]*(?:(?<equals>=)|(?=\r?\n|$))/u;
 
 const VALUE_RE =
-  /(?:\\(?:\r?\n|$)|\\["\\bnt]|"(?:\\\r?\n|\\["\\bnt]|[^"\\\n])*"|[^\n"#;\\])*(?=[#;\n]|$)/uy;
+  /^(?:\\(?:\r?\n|$)|\\["\\bnt]|"(?:\\\r?\n|\\["\\bnt]|[^"\\\n])*"|[^\n"#;\\])*(?=[#;\n]|$)/u;
 
 const PART_RE =
   /(?<continued>\\(?:\r?\n|$))|\\(?<escape>["\\bnt])|(?<quote>")|(?<space>[\t \r\n])|[^]/gu;
@@ -81,9 +81,7 @@ export const parseText = (text: string): Result.Result<GitConfigText, number> =>
   let position = text.startsWith("\uFEFF") ? 1 : 0;
 
   const take = (pattern: RegExp): RegExpExecArray | null => {
-    pattern.lastIndex = position;
-
-    const match = pattern.exec(text);
+    const match = pattern.exec(text.slice(position));
 
     position += match?.[0].length ?? 0;
 

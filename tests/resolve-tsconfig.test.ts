@@ -8,7 +8,7 @@ import { writeFixture } from "./fixtures";
 const fixture = {
   "app/src/i.ts": "export {}\n",
   "app/tsconfig.json": `{ "extends": ["../base/sub/a", "@x/cfg", "exp/strict"], "compilerOptions": { "rootDir": "." , "declarationDir":"\${configDir}/d","declaration":true}, "files": ["src/i.ts"], "watchOptions": {"watchDirectory":"useFsEvents"} }\n`,
-  "base/sub/a.json": `{ "compilerOptions": { "strict": true, "outDir": "../out", "paths": {"~/*": ["./lib/*"]}, "typeRoots": ["./types"] }, "include": ["src/**/*", "\${configDir}/gen"], "references": [{"path":"../x"}], "typeAcquisition": {"enable": true}, "compileOnSave": true, "watchOptions": {"watchFile":"useFsEvents","excludeFiles":["q"]} }\n`,
+  "base/sub/a.json": `{ "compilerOptions": { "strict": true, "outDir": "../out", "generateCpuProfile": "profiles/cpu", "generateTrace": "trace", "pprofDir": "pprof", "paths": {"~/*": ["./lib/*"]}, "typeRoots": ["./types"] }, "include": ["src/**/*", "\${configDir}/gen"], "references": [{"path":"../x"}], "typeAcquisition": {"enable": true}, "compileOnSave": true, "watchOptions": {"watchFile":"useFsEvents","excludeFiles":["q"]} }\n`,
   "base/x/tsconfig.json": '{"compilerOptions":{"composite":true}}\n',
   "node_modules/@x/cfg/my.json": '{"compilerOptions":{"strict":false,"target":"es2022"}}\n',
   "node_modules/@x/cfg/package.json": '{"name":"@x/cfg","tsconfig":"./my.json"}\n',
@@ -38,6 +38,9 @@ it.layer(NodeServices.layer)("resolveTsconfig", (suite) => {
             target: "es2022",
             noImplicitAny: true,
             outDir: at("base/out"),
+            generateCpuProfile: at("base/sub/profiles/cpu"),
+            generateTrace: at("base/sub/trace"),
+            pprofDir: "pprof",
             paths: { "~/*": [at("base/sub/lib/*")] },
             typeRoots: [at("base/sub/types")],
             rootDir: at("app"),

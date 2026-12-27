@@ -119,3 +119,59 @@ export class FileChanged extends Schema.TaggedError<
     return `"${this.path}" changed after it was read, so nothing was written. Fix: read it again and repeat the change.`;
   }
 }
+
+/**
+ * A chain of workspace dependencies leads back to its first package.
+ *
+ * @group errors
+ */
+export class WorkspaceCycle extends Schema.TaggedError<
+  WorkspaceCycle,
+  { readonly brand: unique symbol }
+>()("WorkspaceCycle", { names: Schema.Array(Schema.String) }) {
+  public override get message(): string {
+    return `Cyclic workspace dependencies: ${this.names.join(" -> ")}`;
+  }
+}
+
+/**
+ * Two workspace packages declare the same name.
+ *
+ * @group errors
+ */
+export class DuplicatePackage extends Schema.TaggedError<
+  DuplicatePackage,
+  { readonly brand: unique symbol }
+>()("DuplicatePackage", { packageName: Schema.String, paths: Schema.Array(Schema.String) }) {
+  public override get message(): string {
+    return `Workspace package "${this.packageName}" appears in ${this.paths.join(" and ")}.`;
+  }
+}
+
+/**
+ * A catalog has no range for this package.
+ *
+ * @group errors
+ */
+export class MissingCatalogEntry extends Schema.TaggedError<
+  MissingCatalogEntry,
+  { readonly brand: unique symbol }
+>()("MissingCatalogEntry", { catalog: Schema.String, packageName: Schema.String }) {
+  public override get message(): string {
+    return `Catalog "${this.catalog}" has no entry for "${this.packageName}".`;
+  }
+}
+
+/**
+ * A package version is missing or cannot be bumped.
+ *
+ * @group errors
+ */
+export class InvalidVersion extends Schema.TaggedError<
+  InvalidVersion,
+  { readonly brand: unique symbol }
+>()("InvalidVersion", { reason: Schema.String }) {
+  public override get message(): string {
+    return this.reason;
+  }
+}
