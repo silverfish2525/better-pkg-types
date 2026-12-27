@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## v0.1.1 (2026-12-27)
+
+### v0.1.1 Performance
+
+- `readPackage` and the other functions add about 6 kB to a bundle, not 36 kB, because the YAML editor is loaded only when an existing YAML file is changed.
+
+[Compare changes](https://github.com/silverfish2525/better-pkg-types/compare/v0.1.0...v0.1.1)
+
 ## v0.1.0 (2026-12-27)
 
 The first release: a rewrite of [pkg-types](https://github.com/unjs/pkg-types) for [Effect](https://effect.website) 4. The [design](https://github.com/silverfish2525/better-pkg-types/blob/main/docs/adr/0001-design.md) explains the differences.
