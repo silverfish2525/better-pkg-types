@@ -19,6 +19,14 @@ export type FormatOf<Path extends string> = Path extends `${string}.json5`
       ? "Json"
       : Errors.DocumentFormat;
 
+type Single<Key, All = Key> = Key extends All ? ([All] extends [Key] ? Key : never) : never;
+
+type Indices<Keys extends readonly string[]> = Extract<keyof Keys, `${number}`>;
+
+export type CertainFields<Keys extends readonly string[]> = {
+  [Index in Indices<Keys>]: Single<Keys[Index]>;
+}[Indices<Keys>];
+
 /** A value with some fields that are certainly there. */
 export type WithRequired<Value, Key extends keyof Value> = Value & {
   readonly [Name in Key]-?: Exclude<Value[Name], undefined>;

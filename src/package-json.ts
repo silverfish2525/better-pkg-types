@@ -1,15 +1,13 @@
 import * as Schema from "effect/Schema";
 
+const semver =
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[\dA-Za-z-]*[A-Za-z-][\dA-Za-z-]*)(?:\.(?:0|[1-9]\d*|[\dA-Za-z-]*[A-Za-z-][\dA-Za-z-]*))*)?(?:\+[\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*)?$/u;
+
 const Strings = Schema.Array(Schema.String);
 const StringMap = Schema.Record(Schema.String, Schema.String);
 const JsonMap = Schema.Record(Schema.String, Schema.Json);
 
-/**
- * A semantic version, such as `1.2.3-beta.1`.
- *
- * @group package.json
- */
-export const Version = Schema.TemplateLiteral([
+const VersionText = Schema.TemplateLiteral([
   Schema.Finite,
   ".",
   Schema.Finite,
@@ -18,14 +16,21 @@ export const Version = Schema.TemplateLiteral([
   Schema.String,
 ]);
 
+/**
+ * A semantic version, such as `1.2.3-beta.1`.
+ *
+ * @group package.json
+ */
+export const Version = VersionText.check(Schema.isPattern(semver));
+
 export type Version = typeof Version.Type;
 
 /** A package manager with its exact version, as Corepack reads it. */
 const PackageManager = Schema.TemplateLiteral([
   Schema.Literals(["bun", "npm", "pnpm", "yarn"]),
   "@",
-  Version,
-]);
+  VersionText,
+]).check(Schema.makeFilter((value) => semver.test(value.slice(value.indexOf("@") + 1))));
 
 /** A file in the package. Node.js refuses a target without `./`. */
 const RelativePath = Schema.TemplateLiteral(["./", Schema.String]);

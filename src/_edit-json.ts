@@ -258,7 +258,8 @@ const makeEditor = ({ indent, keyOf, stringify }: EditOptions) => {
       readonly lineIndent: string;
     }
   ): string => {
-    const separator = node.items[1]?.lead ?? (indent === "" ? "" : " ");
+    const spacing = (index: number) => node.items[index]?.lead.match(/^\s*/u)?.[0];
+    const separator = spacing(1) ?? (indent === "" ? "" : " ");
 
     const leadOf = (lead: string, index: number): string => {
       if (!isInline) {
@@ -269,7 +270,7 @@ const makeEditor = ({ indent, keyOf, stringify }: EditOptions) => {
         return lead;
       }
 
-      return index === 0 ? (node.items[0]?.lead ?? "") : separator;
+      return index === 0 ? (spacing(0) ?? "") : separator;
     };
 
     const body = written

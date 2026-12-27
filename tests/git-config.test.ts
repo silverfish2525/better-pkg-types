@@ -35,6 +35,7 @@ it.effect("parses Git config values and preserves repeated entries", () =>
 
     assert.deepStrictEqual(config, {
       path: "config",
+      source: text,
       text,
       entries: [
         { key: "name", value: "before" },

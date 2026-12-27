@@ -77,7 +77,6 @@ it.layer(NodeServices.layer)("resolveTsconfig", (suite) => {
         files: [
           "shared.json",
           "left.json",
-          "shared.json",
           "right.json",
           "node_modules/lib/base.json",
           "tsconfig.json",

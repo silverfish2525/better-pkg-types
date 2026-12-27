@@ -105,3 +105,17 @@ export class InvalidGitKey extends Schema.TaggedError<
     return `"${this.key}" is not a git config key. Fix: use "section.name" or "section.subsection.name", such as "remote.origin.url".`;
   }
 }
+
+/**
+ * The file changed since the last read.
+ *
+ * @group errors
+ */
+export class FileChanged extends Schema.TaggedError<
+  FileChanged,
+  { readonly brand: unique symbol }
+>()("FileChanged", { path: Schema.String }) {
+  public override get message(): string {
+    return `"${this.path}" changed after it was read, so nothing was written. Fix: read it again and repeat the change.`;
+  }
+}

@@ -1,7 +1,7 @@
 import * as Result from "effect/Result";
 
-/** Blank lines, comments, and the byte order mark. */
-const BLANK_RE = /(?:[\s\uFEFF]|[#;][^\n]*)+/uy;
+/** Blank lines and comments. */
+const BLANK_RE = /(?:[\t \r\n]|[#;][^\n]*)+/uy;
 
 const SECTION_RE =
   /\[(?<section>[\dA-Za-z.-]+)(?:[\t ]+"(?<subsection>(?:\\[^\n]|[^"\\\n])*)")?\]/uy;
@@ -12,7 +12,8 @@ const NAME_RE = /(?<name>[A-Za-z][\dA-Za-z-]*)[\t ]*(?:(?<equals>=)|(?=\r?\n|$))
 const VALUE_RE =
   /(?:\\(?:\r?\n|$)|\\["\\bnt]|"(?:\\\r?\n|\\["\\bnt]|[^"\\\n])*"|[^\n"#;\\])*(?=[#;\n]|$)/uy;
 
-const PART_RE = /(?<continued>\\(?:\r?\n|$))|\\(?<escape>["\\bnt])|(?<quote>")|(?<space>\s)|[^]/gu;
+const PART_RE =
+  /(?<continued>\\(?:\r?\n|$))|\\(?<escape>["\\bnt])|(?<quote>")|(?<space>[\t \r\n])|[^]/gu;
 
 const escapes = new Map([
   ["b", "\b"],
@@ -77,7 +78,7 @@ const sectionOf = (section: string, subsection: string | undefined): string =>
 export const parseText = (text: string): Result.Result<GitConfigText, number> => {
   const entries: EntryText[] = [];
   const sections: SectionText[] = [];
-  let position = 0;
+  let position = text.startsWith("\uFEFF") ? 1 : 0;
 
   const take = (pattern: RegExp): RegExpExecArray | null => {
     pattern.lastIndex = position;
@@ -131,7 +132,7 @@ const quote = (value: string): string => {
     .replaceAll("\t", String.raw`\t`)
     .replaceAll("\b", String.raw`\b`);
 
-  return /[#;]|^\s|\s$/u.test(value) ? `"${escaped}"` : escaped;
+  return /[#;]|^[\t \r\n]|[\t \r\n]$/u.test(value) ? `"${escaped}"` : escaped;
 };
 
 const headerOf = (section: string): string => {
@@ -147,8 +148,8 @@ const lineOf = (text: string, { end, start }: EntryText): readonly [start: numbe
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
   const lineEnd = text.indexOf("\n", end);
 
-  return text.slice(lineStart, start).trim() === "" &&
-    text.slice(end, lineEnd === -1 ? undefined : lineEnd).trim() === ""
+  return /^[\t \r]*$/u.test(text.slice(lineStart, start)) &&
+    /^[\t \r]*$/u.test(text.slice(end, lineEnd === -1 ? undefined : lineEnd))
     ? [lineStart, lineEnd === -1 ? text.length : lineEnd + 1]
     : [start, end];
 };

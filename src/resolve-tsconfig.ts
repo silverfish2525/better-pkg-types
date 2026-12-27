@@ -29,7 +29,6 @@ export interface ResolvedTsconfig {
 
 /** One config, with paths that no longer depend on the directory of its file. */
 interface Layer {
-  readonly files: readonly string[];
   /** The directory that `paths` starts from when there is no `baseUrl`. */
   readonly pathsFrom: string;
   readonly value: TsconfigJson;
@@ -129,7 +128,6 @@ const merge = (base: Layer, own: Layer): Layer => {
   const { references: _references, typeAcquisition: _typeAcquisition, ...inherited } = base.value;
 
   return {
-    files: [...base.files, ...own.files],
     pathsFrom: own.value.compilerOptions?.paths === undefined ? base.pathsFrom : own.pathsFrom,
     value: {
       ...inherited,
@@ -142,9 +140,16 @@ const merge = (base: Layer, own: Layer): Layer => {
 
 const readLayer: (
   file: string,
-  above: readonly string[]
+  above: readonly string[],
+  layers: Map<string, Layer>
 ) => Effect.Effect<Layer, ResolveError, FileSystem.FileSystem | Path.Path> = Effect.fnUntraced(
-  function* (file: string, above: readonly string[]) {
+  function* (file: string, above: readonly string[], layers: Map<string, Layer>) {
+    const cached = layers.get(file);
+
+    if (cached !== undefined) {
+      return cached;
+    }
+
     if (above.includes(file)) {
       return yield* Errors.CircularExtends.make({ paths: [...above, file] });
     }
@@ -155,7 +160,6 @@ const readLayer: (
     const { extends: extended = [], ...value } = document.value;
 
     const own: Layer = {
-      files: [file],
       pathsFrom: directory,
       // `${configDir}` stands for the directory of the first config, so it is replaced at the end.
       value: mapPaths(value, (target) =>
@@ -173,7 +177,7 @@ const readLayer: (
               Errors.FileNotFound.make({ from: directory, names: [specifier] })
             )
           ),
-          Effect.flatMap((base) => readLayer(base, [...above, file]))
+          Effect.flatMap((base) => readLayer(base, [...above, file], layers))
         )
       ),
       { concurrency: 1 }
@@ -182,6 +186,8 @@ const readLayer: (
     const [first, ...rest] = bases;
 
     if (first === undefined) {
+      layers.set(file, own);
+
       return own;
     }
 
@@ -191,7 +197,10 @@ const readLayer: (
       inherited = merge(inherited, base);
     }
 
-    return merge(inherited, own);
+    const layer = merge(inherited, own);
+    layers.set(file, layer);
+
+    return layer;
   }
 );
 
@@ -207,7 +216,8 @@ export const resolveTsconfig = Effect.fn("resolveTsconfig")(function* (
 ) {
   const path = yield* Path.Path;
   const file = yield* Search.requireNearestFile(["tsconfig.json"], options);
-  const { files, pathsFrom, value } = yield* readLayer(file, []);
+  const layers = new Map<string, Layer>();
+  const { pathsFrom, value } = yield* readLayer(file, [], layers);
   const directory = path.dirname(file);
 
   const toPath = (from: string) => (target: string) =>
@@ -215,10 +225,12 @@ export const resolveTsconfig = Effect.fn("resolveTsconfig")(function* (
       ? path.join(directory, target.slice(CONFIG_DIR.length))
       : path.resolve(from, target);
 
-  const absolute = mapPaths(value, toPath(directory));
+  const absolute = mapFields(mapPaths(value, toPath(directory)), ["references"], (references) =>
+    references.map((reference) => ({ ...reference, path: toPath(directory)(reference.path) }))
+  );
 
   const resolved: ResolvedTsconfig = {
-    files,
+    files: [...layers.keys()],
     path: file,
     value: mapFields(absolute, ["compilerOptions"], (compilerOptions) =>
       mapFields(compilerOptions, ["paths"], (paths) =>

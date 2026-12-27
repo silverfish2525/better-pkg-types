@@ -12,9 +12,10 @@ const packageFiles = ["package.json", "package.json5", "package.yaml"] as const;
 /** The documented fields. An unknown field cannot be required, because its type is not known. */
 type Field = keyof typeof PackageJsonFields.Type;
 
-export interface ReadPackageOptions<Required extends Field = never> extends Search.FindOptions {
-  /** Fields that have to be there. Their types are then not optional. */
-  readonly require?: readonly Required[];
+export interface ReadPackageOptions<Required extends readonly Field[] = readonly Field[]>
+  extends Search.FindOptions {
+  /** Required fields. Single literal names in a tuple become non-optional. */
+  readonly require?: Required;
 }
 
 /**
@@ -24,12 +25,12 @@ export interface ReadPackageOptions<Required extends Field = never> extends Sear
  * @stability unstable
  */
 export const readPackage = Effect.fn("readPackage")(function* <
-  const Required extends Field = never,
+  const Required extends readonly Field[] = readonly [],
 >(options: ReadPackageOptions<Required> = {}) {
   const path = yield* Search.requireNearestFile(packageFiles, options);
   const document = yield* Document.read(path, PackageJson);
 
-  return yield* Effect.fromResult(Document.requireFields(document, options.require ?? []));
+  return yield* Effect.fromResult(Document.requireFields(document, options.require));
 });
 
 /**

@@ -30,7 +30,7 @@ Checked against 2585 published packages from local projects: 2552 pass. The othe
 
 ### 3. Reading gives a `Document`
 
-A `Document` has the `value`, the `path`, the `format` and the original `text`. A new document starts with empty text. Readers can require documented fields and include those fields in the result type.
+A `Document` has the `value`, the `path`, the `format` and the original `text`. A new document starts with empty text. Readers check every required field at runtime. Only tuple elements with a single literal field name narrow the result type.
 
 `Schema` puts the known keys of a struct first when it decodes. That would reorder the whole file on each update. So `read` returns the parsed input after the check, not the decoded copy. This works because the schemas here do not transform values.
 
@@ -38,13 +38,15 @@ A `Document` has the `value`, the `path`, the `format` and the original `text`. 
 
 Each write changes only what changed and keeps comments on retained entries. The writer parses the new text and compares it with the requested value before saving. If that check fails, it reports `UnsafeWrite` and leaves the file intact.
 
+Writers compare the current text with the text they read and fail with `FileChanged` if it differs or a new file already exists. Git keeps the original text in `source` while edits change `text`. A write or update returns the saved document for the next edit. Another writer can still change the file between the check and the write.
+
 ### 5. A search gives an `Option`, a reader fails
 
 No file is a normal result of a search, so `findNearestFile` gives `Option.none()`. A reader needs the file, so it fails with `FileNotFound`.
 
 A search starts at `from`, a path or a `file:` URL. It never leaves the innermost `node_modules`, so a package does not find the files of the project that installed it. pkg-types stops at the outermost one, and never looks in the root directory. Only a missing file counts as "not found"; for example, a denied permission is a `PlatformError`.
 
-### 6. No cache
+### 6. No cache across calls
 
 `Effect.cached` and `Cache` do this better, and the caller knows when a file changes.
 
@@ -64,9 +66,11 @@ The parser follows Git's quoting, escaping, continuation and repeated-key rules.
 
 The search checks `node_modules` in the start directory and its ancestors. Yarn Plug'n'Play uses a different lookup.
 
+For `exports`, an exact key wins. Patterns with a longer prefix before `*` come first, then longer keys. Targets must start with `./`. The rest of the target and the wildcard match cannot contain `.`, `..` or `node_modules` segments, including percent-encoded forms. A package’s `tsconfig` field can select a JSON file or directory config, with the package’s own `tsconfig.json` as fallback. Config lookup stays inside the package, including when following symbolic links.
+
 ### 11. TypeScript config inheritance
 
-The rules for `extends` were checked against TypeScript's `--showConfig`. The result contains the merged config and the files read, with paths resolved from their source files. It does not add default values.
+The rules for `extends` were checked against TypeScript's `--showConfig`. The result contains the merged config and the files read, with paths resolved from their source files. It does not add default values. Each call stores completed layers in a local map in dependency order. A shared base appears once in the file list and contributes to each branch of the merge. Only the root config supplies project references, whose paths become absolute.
 
 ## Mapping from pkg-types
 
@@ -90,5 +94,7 @@ The rules for `extends` were checked against TypeScript's `--showConfig`. The re
 | TypeScript config inheritance | `resolveTsconfig` |
 
 ## Limits
+
+Edits support up to 100 nested collections. Deeper edits fail with `UnsafeWrite`. JSON files deeper than 4096 levels and inputs that exhaust the parser or decoder stack fail with `InvalidSyntax`. Git keys and values cannot contain NUL.
 
 The package searches `node_modules` and does not support Yarn Plug'n'Play. Git config reads do not follow `include`. JSON edits do not preserve duplicate keys. A comment attached to a removed entry goes away with that entry.

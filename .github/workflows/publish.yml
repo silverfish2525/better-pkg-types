@@ -28,6 +28,15 @@ jobs:
       - name: The tag matches package.json
         run: test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
 
+      - name: The changelog has notes for this tag
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '$1 == "##" { found = $2 == tag; next } found { sub("^### " tag " ", "### "); print }' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+
+      - name: The changelog marks this version as released
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '$1 == "##" && $2 == tag && tolower($0) ~ /unreleased/ { exit 1 }' CHANGELOG.md
+
       - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
           cache: false

@@ -1,10 +1,12 @@
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import * as Json from "./_json";
@@ -70,19 +72,33 @@ const pickTarget = (target: ImportTarget): Option.Option<string> => {
   return Option.firstSomeOf(targets.map(pickTarget));
 };
 
+const validSegments = (text: string): boolean => {
+  const decoded = Result.try(() => decodeURIComponent(text));
+
+  return (
+    Result.isSuccess(decoded) &&
+    !/(?:^|[/\\])(?:\.{1,2}|node_modules)(?:[/\\]|$)/iu.test(decoded.success)
+  );
+};
+
+const validTarget = (file: string): boolean =>
+  file.startsWith("./") && validSegments(file.slice(2));
+
 /** What the `exports` field says about a path such as `./base.json`. */
 const pickExport = (exported: ImportTarget, subpath: string): Option.Option<string> => {
   const entries = Json.isJsonObject(exported) ? Record.toEntries(exported) : [];
 
   if (!entries.some(([key]) => key.startsWith("."))) {
-    return subpath === "." ? pickTarget(exported) : Option.none();
+    return subpath === "." ? Option.filter(pickTarget(exported), validTarget) : Option.none();
   }
 
   const matches = entries.flatMap(([key, target]) => {
     const [start = "", end] = key.split("*");
 
     if (end === undefined) {
-      return key === subpath ? [{ length: Number.MAX_SAFE_INTEGER, matched: "", target }] : [];
+      return key === subpath
+        ? [{ size: key.length, length: Number.MAX_SAFE_INTEGER, matched: "", target }]
+        : [];
     }
 
     return subpath.startsWith(start) &&
@@ -90,6 +106,7 @@ const pickExport = (exported: ImportTarget, subpath: string): Option.Option<stri
       subpath.length >= start.length + end.length
       ? [
           {
+            size: key.length,
             length: start.length,
             matched: subpath.slice(start.length, subpath.length - end.length),
             target,
@@ -101,12 +118,20 @@ const pickExport = (exported: ImportTarget, subpath: string): Option.Option<stri
   return Array.last(
     Array.sort(
       matches,
-      Order.mapInput(Order.Number, ({ length }: { length: number }) => length)
+      Order.combine(
+        Order.mapInput(Order.Number, ({ length }: { length: number; size: number }) => length),
+        Order.mapInput(Order.Number, ({ size }) => size)
+      )
     )
   ).pipe(
+    Option.filter(({ matched }) => validSegments(matched)),
     Option.flatMap(({ matched, target }) =>
-      Option.map(pickTarget(target), (file) => file.replaceAll("*", () => matched))
-    )
+      pickTarget(target).pipe(
+        Option.filter(validTarget),
+        Option.map((file) => file.replaceAll("*", () => matched))
+      )
+    ),
+    Option.filter(validTarget)
   );
 };
 
@@ -126,8 +151,8 @@ export const findInstalledConfig = Effect.fnUntraced(function* (
   options: Search.FindOptions
 ) {
   const path = yield* Path.Path;
-  const { name = "", subpath } = NAME_RE.exec(specifier)?.groups ?? {};
-  const maybeDirectory = yield* findDirectory(name, options);
+  const { name: packageName = "", subpath } = NAME_RE.exec(specifier)?.groups ?? {};
+  const maybeDirectory = yield* findDirectory(packageName, options);
 
   if (Option.isNone(maybeDirectory)) {
     return Option.none<string>();
@@ -136,21 +161,53 @@ export const findInstalledConfig = Effect.fnUntraced(function* (
   const directory = maybeDirectory.value;
   const manifest = yield* Document.readAs(path.join(directory, "package.json"), Manifest);
 
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* fs.realPath(directory);
+
+  const inside = (base: string, file: string) => {
+    const relative = path.relative(base, file);
+
+    return !path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(`..${path.sep}`);
+  };
+
+  const find = Effect.fnUntraced(function* (name: string) {
+    const file = path.resolve(directory, name);
+
+    if (!inside(directory, file) || !(yield* Search.isFile(file))) {
+      return false;
+    }
+
+    const target = yield* fs.realPath(file);
+
+    return inside(root, target);
+  });
+
   if (manifest.exports !== undefined) {
     const maybeTarget = pickExport(manifest.exports, subpath === undefined ? "." : `./${subpath}`);
 
-    return Option.map(maybeTarget, (target) => path.join(directory, target));
+    if (Option.isNone(maybeTarget) || !(yield* find(maybeTarget.value))) {
+      return Option.none<string>();
+    }
+
+    return Option.some(path.join(directory, maybeTarget.value));
   }
 
-  const names =
-    subpath === undefined
-      ? [manifest.tsconfig ?? "tsconfig.json"]
-      : [subpath, `${subpath}.json`, `${subpath}/tsconfig.json`];
+  const entry = subpath ?? manifest.tsconfig;
+  const names: string[] = [];
 
-  const files = yield* Effect.all(
-    Array.map(names, (file) => Search.findFileIn(directory, file)),
-    { concurrency: 1 }
-  );
+  if (entry !== undefined) {
+    if (subpath !== undefined || entry.endsWith(".json")) {
+      names.push(entry);
+    }
 
-  return Option.firstSomeOf(files);
+    names.push(`${entry}.json`, `${entry}/tsconfig.json`);
+  }
+
+  if (subpath === undefined) {
+    names.push("tsconfig.json");
+  }
+
+  const match = yield* Effect.findFirst(names, find);
+
+  return Option.map(match, (name) => path.resolve(directory, name));
 });
